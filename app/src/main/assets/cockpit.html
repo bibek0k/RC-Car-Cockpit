@@ -388,35 +388,35 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    transition: all 0.22s cubic-bezier(.2,.8,.2,1);
     z-index: 2;
   }
 
-  /* DECK VIEW: Centered matte-bezel transmitter monitor */
+  /* DECK VIEW: Aspect-locked matte-bezel transmitter monitor (zero black bars) */
   #screenCockpit.layout-deck #videoLayer {
     top: calc(max(12px, var(--safe-t)) + 48px);
-    bottom: calc(max(14px, var(--safe-b)) + 64px);
+    bottom: auto;
     left: 50%;
     right: auto;
     transform: translateX(-50%);
-    width: min(48vw, 440px);
+    width: 340px;
+    height: 255px;
     border-radius: 16px;
-    border: 2px solid #242934;
+    border: 2px solid #262c38;
     background: #08090d;
     box-shadow:
       inset 0 0 0 1px rgba(0, 0, 0, 0.8),
       0 14px 34px rgba(0, 0, 0, 0.65);
   }
 
-  /* MINI VIEW: Compact top-center PiP monitor so big controllers stay unobstructed */
+  /* MINI VIEW: Aspect-locked compact top-center PiP monitor (zero black bars) */
   #screenCockpit.layout-mini #videoLayer {
     top: calc(max(10px, var(--safe-t)) + 46px);
     bottom: auto;
     left: 50%;
     right: auto;
     transform: translateX(-50%);
-    width: clamp(190px, 31vw, 280px);
-    height: clamp(114px, 34vh, 172px);
+    width: 212px;
+    height: 159px;
     border-radius: 14px;
     border: 2px solid #262c38;
     background: #08090d;
@@ -430,10 +430,15 @@
     object-fit: cover;
   }
 
-  #videoCanvas.fit,
+  #videoCanvas.fit {
+    object-fit: contain;
+  }
+
   #screenCockpit.layout-deck #videoCanvas,
   #screenCockpit.layout-mini #videoCanvas {
-    object-fit: contain;
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
   }
 
   #videoPlaceholder {
@@ -825,14 +830,14 @@
 
   /* Bigger controllers in MINI view */
   #screenCockpit.layout-mini .stick-well {
-    width: clamp(148px, 42vh, 190px);
-    height: clamp(148px, 42vh, 190px);
+    width: clamp(146px, 41vh, 188px);
+    height: clamp(146px, 41vh, 188px);
   }
 
   /* EVEN BIGGER controllers in Non-Camera (Long Range) mode */
   #screenCockpit.mode-nocam .stick-well {
-    width: clamp(160px, 46vh, 218px);
-    height: clamp(160px, 46vh, 218px);
+    width: clamp(154px, 44vh, 204px);
+    height: clamp(154px, 44vh, 204px);
   }
 
   .stick-track-v {
@@ -890,7 +895,7 @@
   }
 
   #screenCockpit.layout-mini .stick-cap { width: 64px; height: 64px; }
-  #screenCockpit.mode-nocam .stick-cap { width: 72px; height: 72px; }
+  #screenCockpit.mode-nocam .stick-cap { width: 70px; height: 70px; }
 
   .stick-cap::after {
     content: "";
@@ -917,8 +922,8 @@
     touch-action: none;
   }
 
-  #screenCockpit.layout-mini .wheel-wrap { width: clamp(152px, 43vh, 192px); height: clamp(152px, 43vh, 192px); }
-  #screenCockpit.mode-nocam .wheel-wrap { width: clamp(164px, 46vh, 220px); height: clamp(164px, 46vh, 220px); }
+  #screenCockpit.layout-mini .wheel-wrap { width: clamp(150px, 42vh, 190px); height: clamp(150px, 42vh, 190px); }
+  #screenCockpit.mode-nocam .wheel-wrap { width: clamp(160px, 45vh, 210px); height: clamp(160px, 45vh, 210px); }
 
   .wheel-ring {
     position: relative;
@@ -1018,7 +1023,7 @@
   }
 
   #screenCockpit.layout-mini .pad-btn { width: 78px; height: 78px; font-size: 14px; }
-  #screenCockpit.mode-nocam .pad-btn { width: 90px; height: 90px; font-size: 15px; border-radius: 20px; }
+  #screenCockpit.mode-nocam .pad-btn { width: 88px; height: 88px; font-size: 15px; border-radius: 20px; }
 
   .pad-btn.active {
     background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
@@ -1027,7 +1032,7 @@
     box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
   }
 
-  /* -------- BOTTOM CENTER MATTE DOCK (SMOKE + STOP) -------- */
+  /* -------- BOTTOM CENTER MATTE DOCK (LIGHTS + SMOKE + STOP) -------- */
   .bottom-dock {
     position: absolute;
     left: 50%;
@@ -1035,7 +1040,7 @@
     transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     padding: 5px;
     border-radius: 15px;
     border: 1px solid var(--border);
@@ -1046,8 +1051,8 @@
 
   .dock-btn {
     height: 38px;
-    min-width: 96px;
-    padding: 0 16px;
+    min-width: 86px;
+    padding: 0 13px;
     border-radius: 10px;
     border: 1px solid #2b3240;
     background: linear-gradient(180deg, #212632 0%, #151921 100%);
@@ -1055,23 +1060,44 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    font-size: 12px;
+    gap: 6px;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.09em;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
     cursor: pointer;
     transition: transform 0.11s ease, background 0.14s ease, border-color 0.14s ease;
   }
 
   #screenCockpit.mode-nocam .dock-btn {
-    height: 46px;
-    min-width: 118px;
-    font-size: 13px;
+    height: 44px;
+    min-width: 96px;
+    padding: 0 14px;
+    font-size: 12px;
     border-radius: 12px;
   }
 
   .dock-btn:active { transform: scale(0.95); }
-  .dock-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .dock-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  .dock-btn.lights.on {
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+    border-color: rgba(251, 191, 36, 0.72);
+    color: #fffbeb;
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.32);
+  }
+
+  .dock-btn.lights.blink {
+    background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+    border-color: rgba(251, 191, 36, 0.75);
+    color: #fffbeb;
+    animation: lightPulse 0.56s ease-in-out infinite;
+  }
+
+  @keyframes lightPulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 14px rgba(245, 158, 11, 0.35); }
+    50% { opacity: 0.48; box-shadow: none; }
+  }
 
   .dock-btn.smoke.on {
     background: linear-gradient(180deg, #6d28d9 0%, #5b21b6 100%);
@@ -1499,6 +1525,10 @@
   </div>
 
   <div class="bottom-dock">
+    <button id="btnLights" class="dock-btn lights" type="button">
+      <svg viewBox="0 0 24 24"><path d="M9 6a6 6 0 0 0 0 12h2V6H9Z"/><path d="M15 8h5M15 12h6M15 16h5"/></svg>
+      <span id="lblLights">LIGHTS</span>
+    </button>
     <button id="btnSmoke" class="dock-btn smoke" type="button">
       <svg viewBox="0 0 24 24"><path d="M5 17h9a4 4 0 1 0-1-7.87A5.5 5.5 0 0 0 2.5 11.5"/><path d="M8 21h7"/></svg>
       <span>SMOKE</span>
@@ -1644,7 +1674,7 @@
   const $ = id => document.getElementById(id);
   const nativeBridge = window.AndroidBridge || null;
 
-  const CFG_KEY = 'rc1_cockpit_v4';
+  const CFG_KEY = 'rc1_cockpit_v5';
   const cfg = Object.assign({
     view: 'fpv',
     style: 'sticks',
@@ -1675,8 +1705,9 @@
   }
 
   let currentScreen = 'menu';
-  const state = { x: 0, y: 0, smoke: false, pan: 90, tilt: 90 };
+  const state = { x: 0, y: 0, smoke: false, lights: 0, pan: 90, tilt: 90 };
   const link = { connected: false, mode: 'none', label: 'Connect Car', espOnline: false, camLive: false, fps: 0 };
+  const videoSize = { w: 640, h: 480 };
 
   let toastTimer = null;
   function showToast(msg, ms = 2200) {
@@ -1700,6 +1731,53 @@
     $('screenCockpit').classList.toggle('hidden', name !== 'cockpit');
   }
 
+  function syncVideoBoxSize() {
+    const vl = $('videoLayer');
+    const hasCam = (currentScreen === 'fpv' || currentScreen === 'online');
+    if (!hasCam || cfg.view === 'fpv') {
+      vl.style.top = '';
+      vl.style.bottom = '';
+      vl.style.width = '';
+      vl.style.height = '';
+      return;
+    }
+
+    const vw = window.innerWidth || 800;
+    const vh = window.innerHeight || 400;
+    const ar = (videoSize.w > 0 && videoSize.h > 0) ? (videoSize.w / videoSize.h) : (4 / 3);
+
+    if (cfg.view === 'deck') {
+      const topPad = 56;
+      const botPad = 64;
+      const availH = Math.max(120, vh - topPad - botPad);
+      const availW = Math.max(160, Math.min(vw * 0.54, 480));
+      let boxH = availH;
+      let boxW = boxH * ar;
+      if (boxW > availW) {
+        boxW = availW;
+        boxH = boxW / ar;
+      }
+      const topPx = topPad + Math.round((availH - boxH) / 2);
+      vl.style.top = topPx + 'px';
+      vl.style.bottom = 'auto';
+      vl.style.width = Math.round(boxW) + 'px';
+      vl.style.height = Math.round(boxH) + 'px';
+    } else if (cfg.view === 'mini') {
+      const maxH = Math.max(102, Math.min(vh * 0.34, 166));
+      const maxW = Math.max(140, Math.min(vw * 0.36, 280));
+      let boxH = maxH;
+      let boxW = boxH * ar;
+      if (boxW > maxW) {
+        boxW = maxW;
+        boxH = boxW / ar;
+      }
+      vl.style.top = '';
+      vl.style.bottom = 'auto';
+      vl.style.width = Math.round(boxW) + 'px';
+      vl.style.height = Math.round(boxH) + 'px';
+    }
+  }
+
   function applyCockpitLayout() {
     const sc = $('screenCockpit');
     const hasCam = (currentScreen === 'fpv' || currentScreen === 'online');
@@ -1712,6 +1790,7 @@
       $('lblViewChip').textContent = v.toUpperCase();
     }
     document.documentElement.style.setProperty('--hud-alpha', (cfg.hudAlpha / 100).toFixed(2));
+    syncVideoBoxSize();
   }
 
   function enterMode(mode) {
@@ -1747,6 +1826,8 @@
 
     applyCockpitLayout();
     showScreen('cockpit');
+    requestAnimationFrame(syncVideoBoxSize);
+
     if (nativeBridge && nativeBridge.setAppMode) {
       try { nativeBridge.setAppMode(mode); } catch (_) {}
     }
@@ -1931,6 +2012,11 @@
       canvas.width = w;
       canvas.height = h;
     }
+    if (videoSize.w !== w || videoSize.h !== h) {
+      videoSize.w = w;
+      videoSize.h = h;
+      syncVideoBoxSize();
+    }
     ctx.save();
     ctx.filter = cfg.lowLight ? 'brightness(1.28) contrast(1.12) saturate(1.08)' : 'none';
     if (cfg.mirrored) {
@@ -2092,7 +2178,7 @@
     const spd = Math.max(30, Math.min(100, Math.round(cfg.speed)));
     const pan = Math.max(15, Math.min(165, Math.round(cfg.invPan ? (180 - state.pan) : state.pan)));
     const tilt = Math.max(15, Math.min(165, Math.round(cfg.invTilt ? (180 - state.tilt) : state.tilt)));
-    const flags = (state.smoke ? 1 : 0) | (forceStop ? 2 : 0) | (forceCenter ? 4 : 0);
+    const flags = (state.smoke ? 1 : 0) | (forceStop ? 2 : 0) | (forceCenter ? 4 : 0) | ((state.lights & 3) << 3);
     return { x, y, spd, flags, pan, tilt };
   }
 
@@ -2392,7 +2478,6 @@
       dy /= mag;
     }
 
-    // Soft cardinal axis locking so UP/DOWN/LEFT/RIGHT moves cleanly without wobble
     const absX = Math.abs(dx), absY = Math.abs(dy);
     if (absX > absY * 1.65) {
       dy = 0;
@@ -2447,6 +2532,21 @@
     pushCommand(false, true);
   });
   syncPtzLabel();
+
+  function syncLightsUI() {
+    const btn = $('btnLights');
+    const lbl = $('lblLights');
+    btn.classList.remove('on', 'blink');
+    if (state.lights === 1) {
+      btn.classList.add('on');
+      lbl.textContent = 'ON';
+    } else if (state.lights === 2) {
+      btn.classList.add('blink');
+      lbl.textContent = 'BLINK';
+    } else {
+      lbl.textContent = 'LIGHTS';
+    }
+  }
 
   function resetDriveInputs() {
     pads.f = pads.b = pads.l = pads.r = false;
@@ -2525,6 +2625,9 @@
   }
 
   // ---------- Event Wiring ----------
+  window.addEventListener('resize', syncVideoBoxSize);
+  window.addEventListener('orientationchange', () => setTimeout(syncVideoBoxSize, 120));
+
   $('btnPickFpv').addEventListener('click', () => { tick(14); enterMode('fpv'); });
   $('btnPickLr').addEventListener('click', () => { tick(14); enterMode('wifi_lr'); });
   $('btnPickOnline').addEventListener('click', () => {
@@ -2575,6 +2678,15 @@
     } else if (currentScreen === 'online') {
       showToast(link.espOnline ? 'Car connected via MQTT' : 'Save Home Wi-Fi in Settings so ESP32 joins MQTT');
     }
+  });
+
+  $('btnLights').addEventListener('click', () => {
+    state.lights = (state.lights + 1) % 3;
+    syncLightsUI();
+    tick(15);
+    const names = ['Headlights: OFF', 'Headlights: ON', 'Headlights: BLINK'];
+    showToast(names[state.lights], 1200);
+    pushCommand(false, false);
   });
 
   $('btnSmoke').addEventListener('click', () => {
@@ -2705,6 +2817,7 @@
     showToast('Crash log copied');
   });
 
+  syncLightsUI();
   syncSettingsUI();
   showScreen('menu');
   if (nativeBridge && nativeBridge.setAppMode) {
