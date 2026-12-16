@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
+    <!-- Haptic feedback inside WebView -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- Bluetooth Classic (Android <= 11) -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"
@@ -38,7 +41,9 @@
 
     <application
         android:allowBackup="true"
+        android:hardwareAccelerated="true"
         android:label="@string/app_name"
+        android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.RcCockpit"
         android:usesCleartextTraffic="true">

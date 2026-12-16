@@ -28,12 +28,8 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONObject
 
-/**
- * Native Android BLE scanner + GATT client for "RC-1-CAR" using the exact 6-byte
- * command packet [int8 x, int8 y, uint8 speedPct, uint8 flags, uint8 panDeg, uint8 tiltDeg],
- * with automatic HTTP fallback to http://192.168.4.1/cmd when connected to RC-Car-ESP32 Wi-Fi.
- */
 class BleCarController(
     private val context: Context,
     private val wifiNetworkProvider: () -> Network?,
@@ -43,6 +39,7 @@ class BleCarController(
     interface Listener {
         fun onTransportChanged(connected: Boolean, mode: String, label: String)
         fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean)
+        fun onWifiStatus(json: String)
         fun onToast(message: String)
     }
 
@@ -57,6 +54,7 @@ class BleCarController(
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
         private const val SCAN_TIMEOUT_MS = 8000L
+        private const val MTU_FALLBACK_MS = 1200L
     }
 
     private enum class Transport { NONE, BLE, WIFI }
@@ -81,6 +79,7 @@ class BleCarController(
     private var telChar: BluetoothGattCharacteristic? = null
     private var cfgChar: BluetoothGattCharacteristic? = null
 
+    private val servicesDiscoveryStarted = AtomicBoolean(false)
     private val bleWriting = AtomicBoolean(false)
     private val packetLock = Any()
     private var pendingPacket: ByteArray? = null
@@ -107,11 +106,34 @@ class BleCarController(
         }
     }
 
+    private fun notifyWifiStatus(json: String) {
+        try {
+            listener.onWifiStatus(json)
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun notifyToast(msg: String) {
         try {
             listener.onToast(msg)
         } catch (_: Throwable) {
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun triggerDiscoverServices(g: BluetoothGatt) {
+        if (!servicesDiscoveryStarted.compareAndSet(false, true)) return
+        try {
+            g.discoverServices()
+        } catch (_: Throwable) {
+            notifyToast("Bluetooth permission denied")
+            disconnect()
+        }
+    }
+
+    private val mtuFallbackRunnable = Runnable {
+        val g = gatt ?: return@Runnable
+        triggerDiscoverServices(g)
     }
 
     private val scanTimeoutRunnable = Runnable {
@@ -157,14 +179,26 @@ class BleCarController(
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             try {
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                    servicesDiscoveryStarted.set(false)
                     try {
                         g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
-                        g.discoverServices()
+                        val mtuOk = try {
+                            g.requestMtu(256)
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        if (mtuOk) {
+                            mainHandler.removeCallbacks(mtuFallbackRunnable)
+                            mainHandler.postDelayed(mtuFallbackRunnable, MTU_FALLBACK_MS)
+                        } else {
+                            triggerDiscoverServices(g)
+                        }
                     } catch (_: Throwable) {
                         notifyToast("Bluetooth permission denied")
                         disconnect()
                     }
                 } else {
+                    mainHandler.removeCallbacks(mtuFallbackRunnable)
                     cmdChar = null
                     telChar = null
                     cfgChar = null
@@ -184,6 +218,11 @@ class BleCarController(
                 }
             } catch (_: Throwable) {
             }
+        }
+
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            mainHandler.removeCallbacks(mtuFallbackRunnable)
+            triggerDiscoverServices(g)
         }
 
         @SuppressLint("MissingPermission")
@@ -241,6 +280,15 @@ class BleCarController(
             characteristic: BluetoothGattCharacteristic,
             status: Int
         ) {
+            if (characteristic.uuid == CFG_CHAR_UUID) {
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    notifyToast("Home Wi-Fi saved via BLE — ESP32 connecting...")
+                    mainHandler.postDelayed({ readWifiStatus() }, 3500L)
+                } else {
+                    notifyToast("BLE Wi-Fi save failed (code $status)")
+                }
+                return
+            }
             if (characteristic.uuid != CMD_CHAR_UUID) return
             bleWriting.set(false)
             val next = synchronized(packetLock) {
@@ -250,6 +298,30 @@ class BleCarController(
             }
             if (next != null) {
                 writeBleBytes(next)
+            }
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onCharacteristicRead(
+            g: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && status == BluetoothGatt.GATT_SUCCESS) {
+                @Suppress("DEPRECATION")
+                val data = characteristic.value ?: return
+                handleCharacteristicRead(characteristic, data)
+            }
+        }
+
+        override fun onCharacteristicRead(
+            g: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray,
+            status: Int
+        ) {
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                handleCharacteristicRead(characteristic, value)
             }
         }
 
@@ -274,12 +346,19 @@ class BleCarController(
         }
     }
 
+    private fun handleCharacteristicRead(characteristic: BluetoothGattCharacteristic, data: ByteArray) {
+        if (characteristic.uuid == CFG_CHAR_UUID) {
+            val text = String(data, Charsets.UTF_8)
+            notifyWifiStatus(text)
+        }
+    }
+
     private fun handleTelemetryBytes(data: ByteArray) {
         if (data.size < 3) return
         val leftPct = data[0].toInt()
         val rightPct = data[1].toInt()
         val smokeOn = (data[2].toInt() and 0xFF) == 1
-        listener.onTelemetry(leftPct, rightPct, smokeOn)
+        notifyTelemetry(leftPct, rightPct, smokeOn)
     }
 
     @SuppressLint("MissingPermission")
@@ -291,7 +370,7 @@ class BleCarController(
 
         val adapter = bluetoothAdapter
         if (adapter == null || !adapter.isEnabled) {
-            listener.onToast("Bluetooth off - checking Wi-Fi 192.168.4.1...")
+            notifyToast("Bluetooth off — checking Wi-Fi 192.168.4.1...")
             probeWifiCar(fallbackFromBle = false)
             return
         }
@@ -305,7 +384,7 @@ class BleCarController(
         stopBleScan()
         leScanner = scanner
         scanning = true
-        listener.onTransportChanged(false, "scan", "SCANNING...")
+        notifyTransport(false, "scan", "SCANNING...")
 
         val filters = listOf(
             ScanFilter.Builder().setDeviceName(TARGET_NAME).build(),
@@ -352,6 +431,7 @@ class BleCarController(
     @SuppressLint("MissingPermission")
     fun disconnect() {
         stopBleScan()
+        mainHandler.removeCallbacks(mtuFallbackRunnable)
         bleWriting.set(false)
         synchronized(packetLock) { pendingPacket = null }
 
@@ -374,141 +454,89 @@ class BleCarController(
 
     fun probeWifiCar(fallbackFromBle: Boolean = false) {
         httpExecutor.execute {
+            var conn: HttpURLConnection? = null
             try {
                 val url = URL("$WIFI_CAR_BASE/status")
-                val conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
+                conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
                 conn.connectTimeout = 900
                 conn.readTimeout = 900
                 conn.requestMethod = "GET"
                 val code = conn.responseCode
                 val body = if (code == 200) {
                     BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-                } else ""
-                conn.disconnect()
-
-                if (code == 200 && body.contains("\"ok\"")) {
+                } else {
+                    ""
+                }
+                if (code == 200 && body.contains("\"l\"")) {
                     transport = Transport.WIFI
-                    notifyTransport(true, "wifi", "WIFI AP")
-                    notifyToast("Connected to RC-Car-ESP32 (192.168.4.1)")
+                    notifyTransport(true, "wifi", "WI-FI CAR")
+                    notifyToast(
+                        if (fallbackFromBle) "BLE unavailable — switched to Wi-Fi Car (192.168.4.1)"
+                        else "Connected to RC-Car-ESP32 Wi-Fi (192.168.4.1)"
+                    )
                     parseWifiJsonTelemetry(body)
-                    return@execute
+                } else {
+                    if (transport == Transport.WIFI) transport = Transport.NONE
+                    notifyTransport(false, "none", "CONNECT CAR")
+                    notifyToast("No RC-1-CAR BLE or 192.168.4.1 car found")
                 }
             } catch (_: Throwable) {
-            }
-
-            if (transport == Transport.NONE) {
+                if (transport == Transport.WIFI) transport = Transport.NONE
                 notifyTransport(false, "none", "CONNECT CAR")
                 notifyToast(
-                    if (fallbackFromBle) "RC-1-CAR BLE & 192.168.4.1 Wi-Fi not found"
-                    else "192.168.4.1 Wi-Fi not reachable"
+                    if (fallbackFromBle) "RC-1-CAR BLE not found (power on car or connect Wi-Fi)"
+                    else "RC-Car-ESP32 Wi-Fi (192.168.4.1) unreachable"
                 )
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
             }
         }
     }
 
     fun stopDriveOnly() {
+        val t = transport
+        if (t == Transport.NONE) return
         sendCommand(0, 0, lastSpeedPct, lastFlags and 0x01, lastPanDeg, lastTiltDeg)
     }
 
-    @SuppressLint("MissingPermission")
-    fun sendWifiConfig(ssid: String, pass: String, carId: String, pin: String) {
-        val jsonObj = org.json.JSONObject().apply {
-            put("ssid", ssid)
-            put("pass", pass)
-            put("carId", carId.ifBlank { "rc1-car" })
-            put("pin", pin.ifBlank { "1234" })
-        }
-        val jsonStr = jsonObj.toString()
+    fun sendCommand(x: Int, y: Int, speedPct: Int, flags: Int, panDeg: Int, tiltDeg: Int) {
+        val xClamped = x.coerceIn(-100, 100)
+        val yClamped = y.coerceIn(-100, 100)
+        val spdClamped = speedPct.coerceIn(30, 100)
+        val flgClamped = flags and 0xFF
+        val panClamped = panDeg.coerceIn(15, 165)
+        val tiltClamped = tiltDeg.coerceIn(15, 165)
 
-        val g = gatt
-        val ch = cfgChar
-        if (transport == Transport.BLE && g != null && ch != null) {
-            val payload = jsonStr.toByteArray(Charsets.UTF_8)
-            val ok = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    g.writeCharacteristic(ch, payload, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
-                        BluetoothGatt.GATT_SUCCESS
-                } else {
-                    @Suppress("DEPRECATION")
-                    ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-                    @Suppress("DEPRECATION")
-                    ch.value = payload
-                    @Suppress("DEPRECATION")
-                    g.writeCharacteristic(ch)
+        lastSpeedPct = spdClamped
+        lastFlags = flgClamped
+        lastPanDeg = panClamped
+        lastTiltDeg = tiltClamped
+
+        when (transport) {
+            Transport.BLE -> {
+                val packet = byteArrayOf(
+                    xClamped.toByte(),
+                    yClamped.toByte(),
+                    spdClamped.toByte(),
+                    flgClamped.toByte(),
+                    panClamped.toByte(),
+                    tiltClamped.toByte()
+                )
+                if (bleWriting.get()) {
+                    synchronized(packetLock) {
+                        pendingPacket = packet
+                    }
+                    return
                 }
-            } catch (_: Throwable) {
-                false
+                writeBleBytes(packet)
             }
-            if (ok) {
-                listener.onToast("Home Wi-Fi saved via BLE - ESP32 connecting...")
-                return
+            Transport.WIFI -> {
+                sendWifiCommand(xClamped, yClamped, spdClamped, flgClamped, panClamped, tiltClamped)
             }
-        }
-
-        // HTTP fallback via 192.168.4.1/wifi-config
-        httpExecutor.execute {
-            try {
-                val url = URL("$WIFI_CAR_BASE/wifi-config")
-                val conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
-                conn.connectTimeout = 1500
-                conn.readTimeout = 1500
-                conn.requestMethod = "POST"
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.doOutput = true
-                conn.outputStream.use { it.write(jsonStr.toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                conn.disconnect()
-                if (code in 200..299) {
-                    listener.onToast("Home Wi-Fi saved via 192.168.4.1 - ESP32 connecting...")
-                } else {
-                    listener.onToast("Wi-Fi config failed (HTTP $code)")
-                }
-            } catch (e: Throwable) {
-                listener.onToast("Connect BLE or RC-Car-ESP32 Wi-Fi first to push Wi-Fi setup")
-            }
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    fun sendCommand(
-        x: Int,
-        y: Int,
-        speedPct: Int,
-        flags: Int,
-        panDeg: Int,
-        tiltDeg: Int
-    ) {
-        try {
-            val cx = x.coerceIn(-100, 100)
-            val cy = y.coerceIn(-100, 100)
-            val cSpd = speedPct.coerceIn(30, 100)
-            val cFlags = flags and 0xFF
-            val cPan = panDeg.coerceIn(15, 165)
-            val cTilt = tiltDeg.coerceIn(15, 165)
-
-            lastSpeedPct = cSpd
-            lastFlags = cFlags
-            lastPanDeg = cPan
-            lastTiltDeg = cTilt
-
-            when (transport) {
-                Transport.BLE -> {
-                    val packet = byteArrayOf(
-                        cx.toByte(),
-                        cy.toByte(),
-                        cSpd.toByte(),
-                        cFlags.toByte(),
-                        cPan.toByte(),
-                        cTilt.toByte()
-                    )
-                    writeBleBytes(packet)
-                }
-                Transport.WIFI -> {
-                    sendWifiCommand(cx, cy, cSpd, cFlags, cPan, cTilt)
-                }
-                Transport.NONE -> Unit
-            }
-        } catch (_: Throwable) {
+            Transport.NONE -> Unit
         }
     }
 
@@ -516,21 +544,10 @@ class BleCarController(
     private fun writeBleBytes(packet: ByteArray) {
         val g = gatt ?: return
         val ch = cmdChar ?: return
-        if (!bleWriting.compareAndSet(false, true)) {
-            synchronized(packetLock) {
-                pendingPacket = packet
-            }
-            return
-        }
-
-        val started: Boolean = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val res = g.writeCharacteristic(
-                    ch,
-                    packet,
-                    BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                )
-                res == BluetoothGatt.GATT_SUCCESS
+        bleWriting.set(true)
+        try {
+            val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                g.writeCharacteristic(ch, packet, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0
             } else {
                 @Suppress("DEPRECATION")
                 ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
@@ -539,84 +556,172 @@ class BleCarController(
                 @Suppress("DEPRECATION")
                 g.writeCharacteristic(ch)
             }
+            if (!started) {
+                bleWriting.set(false)
+            }
         } catch (_: Throwable) {
-            false
-        }
-
-        if (!started) {
             bleWriting.set(false)
         }
     }
 
-    private fun sendWifiCommand(
-        x: Int,
-        y: Int,
-        speedPct: Int,
-        flags: Int,
-        panDeg: Int,
-        tiltDeg: Int
-    ) {
+    private fun sendWifiCommand(x: Int, y: Int, speedPct: Int, flags: Int, panDeg: Int, tiltDeg: Int) {
         val stopAll = (flags and 0x02) != 0
-        val centerCam = (flags and 0x04) != 0
-        val smoke = if ((flags and 0x01) != 0 && !stopAll) 1 else 0
+        val smoke = (flags and 0x01) != 0
+        val center = (flags and 0x04) != 0
         val now = System.currentTimeMillis()
-        if (!stopAll && !centerCam && (now - lastHttpTxMs) < 45L && httpSending.get()) {
+        if (!stopAll && !center && (httpSending.get() || now - lastHttpTxMs < 42L)) {
             return
         }
-        if (!httpSending.compareAndSet(false, true) && !stopAll) {
-            return
-        }
-
+        httpSending.set(true)
         lastHttpTxMs = now
         httpExecutor.execute {
+            var conn: HttpURLConnection? = null
             try {
-                val xf = String.format(Locale.US, "%.2f", x / 100.0f)
-                val yf = String.format(Locale.US, "%.2f", y / 100.0f)
-                val sf = String.format(Locale.US, "%.2f", speedPct / 100.0f)
                 val urlStr = if (stopAll) {
                     "$WIFI_CAR_BASE/stop"
                 } else {
-                    val ctrParam = if (centerCam) "&center=1" else ""
-                    "$WIFI_CAR_BASE/cmd?x=$xf&y=$yf&spd=$sf&smoke=$smoke&pan=$panDeg&tilt=$tiltDeg$ctrParam"
+                    String.format(
+                        Locale.US,
+                        "%s/cmd?x=%.2f&y=%.2f&spd=%d&smoke=%d&pan=%d&tilt=%d%s",
+                        WIFI_CAR_BASE,
+                        x / 100.0,
+                        y / 100.0,
+                        speedPct,
+                        if (smoke) 1 else 0,
+                        panDeg,
+                        tiltDeg,
+                        if (center) "&center=1" else ""
+                    )
                 }
-
                 val url = URL(urlStr)
-                val conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
-                conn.connectTimeout = 700
-                conn.readTimeout = 700
+                conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
+                conn.connectTimeout = 600
+                conn.readTimeout = 600
                 conn.requestMethod = "GET"
                 if (conn.responseCode == 200) {
                     val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
                     parseWifiJsonTelemetry(body)
                 }
-                conn.disconnect()
             } catch (_: Throwable) {
             } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
                 httpSending.set(false)
             }
         }
     }
 
-    private fun parseWifiJsonTelemetry(json: String) {
-        val l = extractJsonInt(json, "\"l\":") ?: return
-        val r = extractJsonInt(json, "\"r\":") ?: return
-        val s = (extractJsonInt(json, "\"smoke\":") ?: 0) != 0
-        listener.onTelemetry(l, r, s)
+    @SuppressLint("MissingPermission")
+    fun sendWifiConfig(ssid: String, pass: String, carId: String, pin: String) {
+        val payloadJson = JSONObject().apply {
+            put("ssid", ssid)
+            put("pass", pass)
+            put("carId", carId.ifBlank { "rc1-car" })
+            put("pin", pin.ifBlank { "1234" })
+        }.toString()
+
+        val g = gatt
+        val ch = cfgChar
+        if (transport == Transport.BLE && g != null && ch != null) {
+            try {
+                val bytes = payloadJson.toByteArray(Charsets.UTF_8)
+                val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    g.writeCharacteristic(ch, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                    @Suppress("DEPRECATION")
+                    ch.value = bytes
+                    @Suppress("DEPRECATION")
+                    g.writeCharacteristic(ch)
+                }
+                if (ok) {
+                    notifyToast("Sending Home Wi-Fi to ESP32 via BLE...")
+                    return
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        httpExecutor.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("$WIFI_CAR_BASE/wifi-config")
+                conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
+                conn.connectTimeout = 1500
+                conn.readTimeout = 1500
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                conn.outputStream.use { it.write(payloadJson.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                if (code == 200) {
+                    notifyToast("Home Wi-Fi saved via 192.168.4.1 — ESP32 connecting...")
+                    mainHandler.postDelayed({ readWifiStatus() }, 3500L)
+                } else {
+                    notifyToast("ESP32 Wi-Fi config failed (HTTP $code)")
+                }
+            } catch (_: Throwable) {
+                notifyToast("Connect RC-1-CAR BLE or RC-Car-ESP32 Wi-Fi first")
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
+            }
+        }
     }
 
-    private fun extractJsonInt(json: String, key: String): Int? {
-        val idx = json.indexOf(key)
-        if (idx < 0) return null
-        var pos = idx + key.length
-        while (pos < json.length && json[pos] == ' ') pos++
-        val start = pos
-        if (pos < json.length && (json[pos] == '-' || json[pos] == '+')) pos++
-        while (pos < json.length && json[pos].isDigit()) pos++
-        return if (pos > start) json.substring(start, pos).toIntOrNull() else null
+    @SuppressLint("MissingPermission")
+    fun readWifiStatus() {
+        val g = gatt
+        val ch = cfgChar
+        if (transport == Transport.BLE && g != null && ch != null) {
+            try {
+                if (g.readCharacteristic(ch)) return
+            } catch (_: Throwable) {
+            }
+        }
+        httpExecutor.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("$WIFI_CAR_BASE/wifi-status")
+                conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
+                conn.connectTimeout = 1000
+                conn.readTimeout = 1000
+                conn.requestMethod = "GET"
+                if (conn.responseCode == 200) {
+                    val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                    notifyWifiStatus(body)
+                }
+            } catch (_: Throwable) {
+            } finally {
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    private fun parseWifiJsonTelemetry(json: String) {
+        try {
+            val obj = JSONObject(json)
+            val l = obj.optInt("l", 0).coerceIn(-100, 100)
+            val r = obj.optInt("r", 0).coerceIn(-100, 100)
+            val s = obj.optInt("smoke", 0) == 1 || obj.optBoolean("smoke", false)
+            notifyTelemetry(l, r, s)
+        } catch (_: Throwable) {
+        }
     }
 
     fun shutdown() {
         disconnect()
-        httpExecutor.shutdownNow()
+        try {
+            httpExecutor.shutdownNow()
+        } catch (_: Throwable) {
+        }
     }
 }

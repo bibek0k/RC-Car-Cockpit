@@ -23,11 +23,6 @@ import java.util.ArrayDeque
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/**
- * Binds to the active Wi-Fi network, receives GX_W3666 UDP video slices on port 7070,
- * runs the exact 16-slice 0xEB descrambler from rc_cockpit.py, and serves cockpit.html
- * + /stream + /status + /wake + /cam + /frame.jpg on http://127.0.0.1:8088.
- */
 class CameraStreamService(private val context: Context) {
 
     companion object {
@@ -136,6 +131,10 @@ class CameraStreamService(private val context: Context) {
         private set
 
     @Volatile
+    var httpPort: Int = HTTP_PORT
+        private set
+
+    @Volatile
     private var localWifiIp: String = "0.0.0.0"
 
     @Volatile
@@ -145,10 +144,10 @@ class CameraStreamService(private val context: Context) {
     private var udpRunning = false
 
     @Volatile
-    private var processWifiBindingEnabled = true
+    private var processWifiBindingEnabled = false
 
     @Volatile
-    private var camEnabled = true
+    private var camEnabled = false
 
     @Volatile
     private var latestJpeg: ByteArray? = null
@@ -216,13 +215,9 @@ class CameraStreamService(private val context: Context) {
             ?.filterIsInstance<Inet4Address>()
             ?.firstOrNull { !it.isLoopbackAddress }
             ?.hostAddress
-        if (!ip.isNullOrBlank()) {
-            localWifiIp = ip
-        } else {
-            localWifiIp = detectLocalIpFallback()
-        }
+        localWifiIp = if (!ip.isNullOrBlank()) ip else detectLocalIpFallback()
         if (camEnabled && running) {
-            sendWake()
+            clientPool?.execute { sendWake() }
         }
     }
 
@@ -274,9 +269,15 @@ class CameraStreamService(private val context: Context) {
 
         clientPool = Executors.newCachedThreadPool()
 
-        httpServerSocket = ServerSocket(HTTP_PORT, 32, InetAddress.getByName(HTTP_HOST)).apply {
-            reuseAddress = true
+        val loopback = InetAddress.getByName(HTTP_HOST)
+        val srv = try {
+            ServerSocket(HTTP_PORT, 32, loopback).apply { reuseAddress = true }
+        } catch (_: Throwable) {
+            ServerSocket(0, 32, loopback).apply { reuseAddress = true }
         }
+        httpPort = srv.localPort
+        httpServerSocket = srv
+
         httpThread = Thread({ runHttpServer() }, "CockpitHTTP").apply {
             isDaemon = true
             start()
@@ -380,10 +381,17 @@ class CameraStreamService(private val context: Context) {
         if (enabled) {
             lastPacketAtMs = 0L
             startUdpLoop()
-            clientPool?.execute { sendWake() }
+            try {
+                clientPool?.execute { sendWake() }
+            } catch (_: Throwable) {
+            }
         } else {
-            clientPool?.execute {
-                sendStop()
+            try {
+                clientPool?.execute {
+                    sendStop()
+                    stopUdpLoop()
+                }
+            } catch (_: Throwable) {
                 stopUdpLoop()
             }
         }
@@ -505,7 +513,6 @@ class CameraStreamService(private val context: Context) {
                 val reqLine = readHeaderLine(input) ?: break
                 if (reqLine.isEmpty()) continue
 
-                // Drain HTTP request headers
                 while (true) {
                     val hdr = readHeaderLine(input) ?: break
                     if (hdr.isEmpty()) break
@@ -576,11 +583,11 @@ class CameraStreamService(private val context: Context) {
         out.flush()
 
         var lastSeq = -1
-        while (running) {
+        while (running && camEnabled) {
             var seqSnap: Int
             var jpegSnap: ByteArray?
             synchronized(frameLock) {
-                if (frameSeq == lastSeq) {
+                if (frameSeq == lastSeq && camEnabled) {
                     try {
                         frameLock.wait(1000L)
                     } catch (_: InterruptedException) {
@@ -591,6 +598,7 @@ class CameraStreamService(private val context: Context) {
                 jpegSnap = latestJpeg
             }
 
+            if (!camEnabled) break
             val jpeg = jpegSnap
             if (jpeg == null || seqSnap == lastSeq) continue
             lastSeq = seqSnap
@@ -616,6 +624,7 @@ class CameraStreamService(private val context: Context) {
             "HTTP/1.1 $status\r\n" +
                 "Content-Type: $contentType\r\n" +
                 "Cache-Control: no-store\r\n" +
+                "Access-Control-Allow-Origin: *\r\n" +
                 "Content-Length: ${body.size}\r\n" +
                 "Connection: keep-alive\r\n\r\n"
             ).toByteArray(Charsets.US_ASCII)

@@ -604,6 +604,14 @@ input[type=text]:focus,input[type=password]:focus,input[type=url]:focus{
   background:linear-gradient(180deg,#2c313d,#181b22);color:#fff;
   font-size:10.5px;font-weight:800;letter-spacing:.1em;cursor:pointer;
 }
+.mc-icon{width:22px;height:22px;stroke:var(--accent);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px;}
+.back-btn{padding:5px 7px!important;}
+.back-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
+.wifi-stat{
+  padding:6px 9px;border-radius:8px;background:#07080b;border:1px solid #262b36;
+  font-size:10.5px;color:#9ca4b3;display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+.wifi-stat.ok{border-color:rgba(34,197,94,.45);color:#bbf7d0;}
 .mode-card.active .mc-btn{
   background:linear-gradient(180deg,#fbbf24,#d97706);border-color:#f59e0b;color:#111317;
 }
@@ -644,6 +652,9 @@ body.launch-online #btnCamToggle{display:none!important;}
     <!-- Top Slim Bar -->
     <div class="topbar">
       <div class="hud-group">
+        <button id="btnBackMenu" class="hud-btn back-btn" title="Back to launch menu" onclick="window.goBackToMenu()">
+          <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
         <button id="btnBle" class="hud-btn">
           <div id="bleLed" class="dot ble"></div>
           <span id="bleTxt">CONNECT CAR</span>
@@ -886,7 +897,13 @@ body.launch-online #btnCamToggle{display:none!important;}
         <div class="set-card wide">
           <div class="set-row">
             <span>Home Wi-Fi &amp; MQTT Setup (ESP32 NVS)</span>
-            <button id="btnOpenModeFromSet" class="hud-btn" type="button">SWITCH MODE</button>
+            <div style="display:flex;gap:6px;">
+              <button id="btnRefreshWifiStatus" class="hud-btn" type="button">STATUS</button>
+              <button id="btnOpenModeFromSet" class="hud-btn" type="button">SWITCH MODE</button>
+            </div>
+          </div>
+          <div id="wifiStatusBadge" class="wifi-stat">
+            <span>ESP32 Home Wi-Fi: Not queried (connect BLE or 192.168.4.1)</span>
           </div>
           <div class="wifi-grid">
             <div>
@@ -925,6 +942,7 @@ body.launch-online #btnCamToggle{display:none!important;}
       <div class="gate-cards">
         <div class="mode-card" id="cardFpv" data-launch="fpv">
           <div>
+            <svg class="mc-icon" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
             <div class="mc-tag">Local Short-Range</div>
             <div class="mc-title">FPV Mode</div>
             <div class="mc-desc">Live GX_W3666 Wi-Fi camera (192.168.18.1) + zero-lag BLE control (RC-1-CAR).</div>
@@ -934,8 +952,9 @@ body.launch-online #btnCamToggle{display:none!important;}
 
         <div class="mode-card" id="cardWifi" data-launch="wifi_lr">
           <div>
+            <svg class="mc-icon" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1"/></svg>
             <div class="mc-tag">High-Power +19.5 dBm</div>
-            <div class="mc-title">Long-Range Wi-Fi</div>
+            <div class="mc-title">Long Range</div>
             <div class="mc-desc">Disables camera &amp; drives directly via RC-Car-ESP32 Wi-Fi (192.168.4.1).</div>
           </div>
           <button class="mc-btn" type="button">LAUNCH WI-FI</button>
@@ -943,6 +962,7 @@ body.launch-online #btnCamToggle{display:none!important;}
 
         <div class="mode-card" id="cardOnline" data-launch="online">
           <div>
+            <svg class="mc-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
             <div class="mc-tag">4G / 5G Remote Relay</div>
             <div class="mc-title">Online Mode</div>
             <div class="mc-desc">Live camera + MQTT control anywhere via laptop tunnel URL &amp; PIN.</div>
@@ -1016,7 +1036,7 @@ body.launch-online #btnCamToggle{display:none!important;}
   const state = { x: 0, y: 0, smoke: false, pan: 90, tilt: 90 };
   const ble = { device: null, cmdChar: null, telChar: null, connected: false, writing: false, pending: false, pendingStop: false, pendingCenter: false, lastTx: 0 };
   const onlineTx = { sending: false, pending: false, pendingStop: false, pendingCenter: false };
-  const onlineVid = { running: false, timer: null, gen: 0 };
+  const onlineVid = { running: false, timer: null, gen: 0, ctrl: null, objUrl: null };
   const gyro = { active: false, gotEvent: false, zero: 0, raw: 0 };
   let isRotated = false, audioCtx = null, toastTimer = null, lastMoveVibe = 0;
   let recorder = null, recChunks = [], recStart = 0, recTimer = null;
@@ -1136,18 +1156,54 @@ body.launch-online #btnCamToggle{display:none!important;}
     }
   }
 
+  function revokeOnlineUrl() {
+    if (onlineVid.objUrl) {
+      try { URL.revokeObjectURL(onlineVid.objUrl); } catch (_) {}
+      onlineVid.objUrl = null;
+    }
+  }
+
   function stopOnlineFrameLoop() {
     onlineVid.running = false;
     onlineVid.gen++;
     clearTimeout(onlineVid.timer);
     onlineVid.timer = null;
+    if (onlineVid.ctrl) {
+      try { onlineVid.ctrl.abort(); } catch (_) {}
+      onlineVid.ctrl = null;
+    }
     img.removeAttribute('src');
+    revokeOnlineUrl();
   }
 
-  function fetchNextOnlineFrame(gen) {
+  async function fetchNextOnlineFrame(gen) {
     if (!onlineVid.running || gen !== onlineVid.gen || cfg.appMode !== 'online' || !cfg.onlineUrl) return;
-    img.crossOrigin = 'anonymous';
-    img.src = cfg.onlineUrl + '/frame.jpg?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+    if (onlineVid.ctrl) {
+      try { onlineVid.ctrl.abort(); } catch (_) {}
+    }
+    const ctrl = new AbortController();
+    onlineVid.ctrl = ctrl;
+    const url = cfg.onlineUrl + '/frame.jpg?pin=' + encodeURIComponent(cfg.onlinePin || '1234');
+    try {
+      const r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+      if (!r.ok || !onlineVid.running || gen !== onlineVid.gen) {
+        if (onlineVid.running && gen === onlineVid.gen) {
+          onlineVid.timer = setTimeout(() => fetchNextOnlineFrame(gen), 350);
+        }
+        return;
+      }
+      const blob = await r.blob();
+      if (!onlineVid.running || gen !== onlineVid.gen) return;
+      const objUrl = URL.createObjectURL(blob);
+      revokeOnlineUrl();
+      onlineVid.objUrl = objUrl;
+      img.removeAttribute('crossorigin');
+      img.src = objUrl;
+    } catch (_) {
+      if (onlineVid.running && gen === onlineVid.gen) {
+        onlineVid.timer = setTimeout(() => fetchNextOnlineFrame(gen), 350);
+      }
+    }
   }
 
   function startOnlineFrameLoop() {
@@ -1239,6 +1295,7 @@ body.launch-online #btnCamToggle{display:none!important;}
   }
   img.addEventListener('load', () => {
     renderFrame();
+    revokeOnlineUrl();
     if (cfg.appMode === 'online' && onlineVid.running) {
       const g = onlineVid.gen;
       clearTimeout(onlineVid.timer);
@@ -1246,14 +1303,11 @@ body.launch-online #btnCamToggle{display:none!important;}
     }
   });
   img.addEventListener('error', () => {
+    revokeOnlineUrl();
     if (cfg.appMode === 'online' && onlineVid.running) {
       const g = onlineVid.gen;
-      if (img.hasAttribute('crossorigin')) img.removeAttribute('crossorigin');
       clearTimeout(onlineVid.timer);
-      onlineVid.timer = setTimeout(() => {
-        if (!onlineVid.running || g !== onlineVid.gen || cfg.appMode !== 'online' || !cfg.onlineUrl) return;
-        img.src = cfg.onlineUrl + '/frame.jpg?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
-      }, 350);
+      onlineVid.timer = setTimeout(() => fetchNextOnlineFrame(g), 350);
     }
   });
   requestAnimationFrame(renderLoop);
@@ -1751,6 +1805,65 @@ body.launch-online #btnCamToggle{display:none!important;}
     enterLaunchMode('online', true);
   });
 
+  window.onNativeWifiStatus = (jsonStr) => {
+    try {
+      const s = (typeof jsonStr === 'string') ? JSON.parse(jsonStr) : jsonStr;
+      const badge = $('wifiStatusBadge');
+      if (!badge || !s) return;
+      const staOk = !!s.sta_connected;
+      const mqttOk = !!s.mqtt_connected;
+      const ssid = s.sta_ssid || '(none)';
+      const ip = s.sta_ip || '0.0.0.0';
+      const carId = s.car_id || 'rc1-car';
+      badge.classList.toggle('ok', staOk && mqttOk);
+      badge.textContent = staOk
+        ? `STA: ${ssid} (${ip}) | MQTT: ${mqttOk ? 'ONLINE' : 'CONNECTING'} | ID: ${carId}`
+        : `STA: Disconnected (SSID: ${ssid}) | ID: ${carId}`;
+      if (s.sta_ssid && !$('cfgStaSsid').value) $('cfgStaSsid').value = s.sta_ssid;
+      if (s.car_id) $('cfgCarId').value = s.car_id;
+    } catch (_) {}
+  };
+
+  window.goBackToMenu = () => {
+    if ($('crashModal').classList.contains('open')) {
+      $('crashModal').classList.remove('open');
+      return true;
+    }
+    if ($('modalBg').classList.contains('open')) {
+      $('modalBg').classList.remove('open');
+      return true;
+    }
+    if (!modeGate.classList.contains('open')) {
+      resetAll();
+      pushNow(false);
+      stopOnlineFrameLoop();
+      if (nativeBridge && typeof nativeBridge.setAppMode === 'function') {
+        nativeBridge.setAppMode('menu');
+      }
+      $('inpOnlineUrl').value = cfg.onlineUrl || '';
+      $('inpOnlinePin').value = cfg.onlinePin || '1234';
+      modeGate.classList.add('open');
+      return true;
+    }
+    return false;
+  };
+
+  async function refreshWifiStatus() {
+    if (nativeBridge && typeof nativeBridge.readWifiStatus === 'function') {
+      nativeBridge.readWifiStatus();
+      return;
+    }
+    try {
+      const r = await fetch('http://192.168.4.1/wifi-status', { cache: 'no-store' });
+      if (r.ok) window.onNativeWifiStatus(await r.text());
+    } catch (_) {}
+  }
+
+  $('btnRefreshWifiStatus').addEventListener('click', () => {
+    tick(14);
+    refreshWifiStatus();
+  });
+
   $('btnPushWifiCfg').addEventListener('click', async () => {
     const ssid = $('cfgStaSsid').value.trim();
     const pass = $('cfgStaPass').value;
@@ -1798,7 +1911,11 @@ body.launch-online #btnCamToggle{display:none!important;}
     tick(14, 560);
   }));
 
-  $('btnSet').addEventListener('click', () => { tick(14); resetAll(); pushNow(false); $('modalBg').classList.add('open'); });
+  $('btnSet').addEventListener('click', () => {
+    tick(14); resetAll(); pushNow(false);
+    $('modalBg').classList.add('open');
+    refreshWifiStatus();
+  });
   $('btnCloseSet').addEventListener('click', () => { tick(14); $('modalBg').classList.remove('open'); });
   $('modalBg').addEventListener('click', e => { if (e.target === $('modalBg')) $('modalBg').classList.remove('open'); });
 

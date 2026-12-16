@@ -11,6 +11,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -18,6 +19,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -44,7 +46,6 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
     private val permLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
-        // Permissions handled; user can connect BLE immediately
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -54,6 +55,27 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         installCrashHandler()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val wv = webView
+                if (wv == null || activityDestroyed || isFinishing || isDestroyed) {
+                    finish()
+                    return
+                }
+                try {
+                    wv.evaluateJavascript(
+                        "(function(){ return (window.goBackToMenu && window.goBackToMenu()) ? 'handled' : 'exit'; })()"
+                    ) { result ->
+                        if (result == null || !result.contains("handled")) {
+                            finish()
+                        }
+                    }
+                } catch (_: Throwable) {
+                    finish()
+                }
+            }
+        })
 
         initWebView()
 
@@ -67,7 +89,12 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         )
 
         requestRequiredPermissions()
-        webView?.loadUrl("http://${CameraStreamService.HTTP_HOST}:${CameraStreamService.HTTP_PORT}/")
+        loadCockpitPage()
+    }
+
+    private fun loadCockpitPage() {
+        val port = cameraService.httpPort
+        webView?.loadUrl("http://${CameraStreamService.HTTP_HOST}:$port/")
     }
 
     private fun installCrashHandler() {
@@ -93,6 +120,7 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         val old = webView
         if (old != null) {
             try {
+                (old.parent as? ViewGroup)?.removeView(old)
                 old.stopLoading()
                 old.destroy()
             } catch (_: Throwable) {
@@ -116,12 +144,10 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
                     if (!activityDestroyed && !isFinishing && !isDestroyed) {
                         try {
                             initWebView()
-                            webView?.loadUrl(
-                                "http://${CameraStreamService.HTTP_HOST}:${CameraStreamService.HTTP_PORT}/"
-                            )
+                            loadCockpitPage()
                             Toast.makeText(
                                 this@MainActivity,
-                                "Video renderer recovered cleanly",
+                                "Video renderer recovered",
                                 Toast.LENGTH_SHORT
                             ).show()
                         } catch (_: Throwable) {
@@ -191,6 +217,11 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         evalJsSafe("window.onNativeTelemetry && window.onNativeTelemetry($leftPct,$rightPct,$smokeOn);")
     }
 
+    override fun onWifiStatus(json: String) {
+        val safeJson = JSONObject.quote(json)
+        evalJsSafe("window.onNativeWifiStatus && window.onNativeWifiStatus($safeJson);")
+    }
+
     override fun onToast(message: String) {
         val safeMsg = JSONObject.quote(message)
         evalJsSafe("window.showToast && window.showToast($safeMsg);")
@@ -198,7 +229,6 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
 
     override fun onPause() {
         super.onPause()
-        // Zero drive motors cleanly if backgrounded without moving camera servos
         try {
             carController.stopDriveOnly()
         } catch (_: Throwable) {
@@ -217,8 +247,11 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         } catch (_: Throwable) {
         }
         try {
-            webView?.stopLoading()
-            webView?.destroy()
+            webView?.let { wv ->
+                (wv.parent as? ViewGroup)?.removeView(wv)
+                wv.stopLoading()
+                wv.destroy()
+            }
         } catch (_: Throwable) {
         }
         webView = null
@@ -249,6 +282,12 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         fun setAppMode(mode: String) {
             try {
                 when (mode) {
+                    "menu" -> {
+                        cameraService.setCamEnabled(false)
+                        cameraService.setProcessWifiBindingEnabled(false)
+                        carController.stopDriveOnly()
+                        carController.disconnect()
+                    }
                     "online" -> {
                         cameraService.setCamEnabled(false)
                         cameraService.setProcessWifiBindingEnabled(false)
@@ -257,9 +296,10 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
                     "wifi_lr" -> {
                         cameraService.setCamEnabled(false)
                         cameraService.setProcessWifiBindingEnabled(true)
+                        carController.disconnect()
                         carController.probeWifiCar(fallbackFromBle = false)
                     }
-                    else -> {
+                    "fpv" -> {
                         cameraService.setProcessWifiBindingEnabled(true)
                         cameraService.setCamEnabled(true)
                     }
@@ -292,6 +332,11 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         @JavascriptInterface
         fun sendWifiConfig(ssid: String, pass: String, carId: String, pin: String) {
             carController.sendWifiConfig(ssid, pass, carId, pin)
+        }
+
+        @JavascriptInterface
+        fun readWifiStatus() {
+            carController.readWifiStatus()
         }
 
         @JavascriptInterface
