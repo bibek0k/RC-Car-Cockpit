@@ -1,0 +1,16 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# IDE & local environment
+.idea/
+local.properties
+*.iml
+
+# Keystores & build artifacts
+*.jks
+*.keystore
+*.apk
+*.aab
+captures/

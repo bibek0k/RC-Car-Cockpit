@@ -1,0 +1,1685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0c0f">
+<title>RC-1 FPV Cockpit</title>
+<style>
+:root{
+  --bg:#090a0d;
+  --text:#e6e8ec;
+  --muted:#7d8594;
+  --accent:#f59e0b;
+  --smoke:#38bdf8;
+  --ok:#22c55e;
+  --danger:#ef4444;
+  --outline-alpha:0.28;
+  --vid-fit:cover;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
+html,body{
+  margin:0;padding:0;width:100%;height:100%;overflow:hidden;
+  background:#08090c;color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  touch-action:none;
+}
+
+/* Always-Horizontal Stage */
+#stage{
+  position:fixed;top:0;left:0;transform-origin:0 0;
+  overflow:hidden;
+  background:radial-gradient(circle at 50% 0%,#222630 0%,#111318 52%,#090a0d 100%);
+}
+/* Solid micro-grip matte texture (visible in CAM OFF / DECK / MINI) */
+#stage::before{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.22;z-index:0;
+  background-image:
+    radial-gradient(rgba(255,255,255,.08) 1px, transparent 1px),
+    radial-gradient(rgba(0,0,0,.55) 1px, transparent 1px);
+  background-size:6px 6px;
+  background-position:0 0,3px 3px;
+}
+body.cam-on.view-fpv #stage{background:#050608;}
+body.cam-on.view-fpv #stage::before{display:none;}
+
+/* Video Canvas & Wait Overlay */
+#viewCanvas{display:block;background:#050608;}
+body.cam-off #viewCanvas,
+body.cam-off #videoWait{display:none!important;}
+
+/* FPV Full-Screen Video */
+body.cam-on.view-fpv #viewCanvas{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:var(--vid-fit);z-index:1;
+}
+.video-wait{
+  position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:6px;pointer-events:none;
+  color:var(--muted);font-size:12px;letter-spacing:.1em;text-shadow:0 2px 8px #000;
+}
+.video-wait strong{color:var(--text);font-size:14px;letter-spacing:.16em;}
+.video-wait.hidden{display:none;}
+
+/* HUD Shell */
+.hud{
+  position:relative;z-index:10;width:100%;height:100%;
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:8px 12px;gap:8px;pointer-events:none;
+}
+
+/* Top Slim Bar */
+.topbar{
+  pointer-events:auto;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:5px 10px;border-radius:13px;
+  background:linear-gradient(180deg,#1f232b,#14161c);
+  border:1px solid #2b303a;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 6px 16px rgba(0,0,0,.55);
+}
+body.cam-on.view-fpv .topbar{
+  background:rgba(10,12,16,.28);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.14);
+}
+.hud-group{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:nowrap;}
+.cam-pill{
+  display:flex;align-items:center;gap:5px;padding:4px 8px;border-radius:8px;
+  background:rgba(8,9,12,.72);border:1px solid rgba(255,255,255,.1);
+  font-size:10px;font-weight:800;color:#d6dbe3;font-variant-numeric:tabular-nums;
+  cursor:pointer;white-space:nowrap;
+}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--danger);box-shadow:0 0 8px var(--danger);flex-shrink:0;}
+.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok);}
+.dot.ble{background:#64748b;box-shadow:none;}
+.dot.ble.on{background:#38bdf8;box-shadow:0 0 9px #38bdf8;}
+
+/* Compact L/R Motor Bars */
+.motors-hud{display:flex;align-items:center;gap:8px;}
+.m-bar{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#b8c0ce;font-variant-numeric:tabular-nums;}
+.m-bar span:last-child{width:28px;text-align:right;}
+.track{
+  width:38px;height:5px;border-radius:3px;background:#08090c;
+  border:1px solid rgba(255,255,255,.1);position:relative;overflow:hidden;
+}
+.fill{position:absolute;top:0;bottom:0;left:50%;width:0;background:var(--accent);transition:width .05s,left .05s;}
+
+/* Buttons */
+.hud-btn{
+  appearance:none;border:1px solid #343a47;border-radius:8px;
+  background:linear-gradient(180deg,#292e39,#161920);
+  color:var(--text);font-size:10px;font-weight:800;letter-spacing:.06em;
+  padding:5px 9px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 6px rgba(0,0,0,.45);
+  white-space:nowrap;
+}
+.hud-btn:active{transform:translateY(1px);}
+body.cam-on.view-fpv .hud-btn{
+  background:rgba(12,14,19,.32);border-color:rgba(255,255,255,.18);box-shadow:none;
+}
+.hud-btn.ble-ok{border-color:#0284c7!important;background:linear-gradient(180deg,#0c4a6e,#082f49)!important;color:#e0f2fe;}
+.hud-btn.cam-active{border-color:rgba(34,197,94,.55)!important;color:#bbf7d0;}
+.hud-btn.rec{border-color:#991b1b!important;background:linear-gradient(180deg,#dc2626,#7f1d1d)!important;color:#fff;}
+.rec-dot{width:7px;height:7px;border-radius:50%;background:#fff;display:none;}
+.hud-btn.rec .rec-dot{display:inline-block;animation:pulse 1s infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.25;}}
+
+body.cam-off #btnView,
+body.cam-off #btnSnap,
+body.cam-off #btnRec{display:none;}
+
+/* Floating MINI Monitor (Top-Center when view-mini) */
+#miniMonitor{
+  display:none;position:absolute;top:48px;left:50%;transform:translateX(-50%);
+  width:clamp(165px,28vw,250px);aspect-ratio:4/3;z-index:15;
+  border-radius:14px;overflow:hidden;cursor:pointer;pointer-events:auto;
+  background:#050608;border:1.5px solid #353b48;
+  box-shadow:0 12px 28px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.06);
+}
+body.cam-on.view-mini #miniMonitor{display:flex;align-items:center;justify-content:center;}
+#miniMonitor #viewCanvas{width:100%;height:100%;object-fit:var(--vid-fit);}
+.mini-badge{
+  position:absolute;bottom:5px;right:7px;font-size:9px;font-weight:800;letter-spacing:.1em;
+  padding:2px 6px;border-radius:5px;background:rgba(0,0,0,.65);color:var(--accent);pointer-events:none;
+}
+
+/* Main Transmitter Chassis */
+.chassis{
+  flex:1;min-height:0;display:flex;align-items:stretch;gap:10px;
+  padding:8px 10px;border-radius:22px;pointer-events:none;
+  background:linear-gradient(165deg,#1d2027 0%,#13151a 55%,#0e1014 100%);
+  border:1.5px solid #2b303a;
+  box-shadow:inset 0 2px 1px rgba(255,255,255,.07),inset 0 -8px 20px rgba(0,0,0,.85),0 14px 30px rgba(0,0,0,.8);
+}
+.chassis.swapped{flex-direction:row-reverse;}
+body.cam-on.view-fpv .chassis{
+  background:transparent;border:none;box-shadow:none;padding:0 2px;
+}
+
+/* Side Control Decks */
+.ctrl-zone{
+  flex:1;min-width:0;position:relative;pointer-events:auto;
+  border-radius:18px;padding:8px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 50%,#14171d 0%,#0c0e12 100%);
+  border:1px solid #232731;
+  box-shadow:inset 0 6px 18px rgba(0,0,0,.78);
+}
+.zone-tag{
+  position:absolute;top:8px;font-size:9.5px;font-weight:800;letter-spacing:.16em;
+  color:#687080;text-transform:uppercase;pointer-events:none;
+}
+body.cam-on.view-fpv .ctrl-zone{
+  flex:0 0 clamp(160px,26%,225px);
+  background:transparent;border:none;box-shadow:none;padding:4px;
+}
+body.cam-on.view-fpv .zone-tag{display:none;}
+
+/* Center Column (Solid Console in CAM OFF / MINI, Framed Monitor in DECK, Hidden spacer in FPV) */
+.center-col{
+  width:clamp(166px,25%,218px);flex-shrink:0;pointer-events:auto;
+  display:flex;flex-direction:column;justify-content:space-between;gap:7px;
+  padding:10px;border-radius:16px;position:relative;
+  background:linear-gradient(180deg,#181b21 0%,#101216 100%);
+  border:1px solid #2c313c;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -4px 12px rgba(0,0,0,.8),0 8px 18px rgba(0,0,0,.6);
+}
+body.cam-on.view-deck .center-col{
+  width:clamp(240px,40%,380px);
+}
+body.cam-on.view-fpv .center-col{
+  flex:1;width:auto;background:transparent;border:none;box-shadow:none;padding:0;
+  justify-content:flex-end;align-items:center;pointer-events:none;
+}
+.screw{
+  position:absolute;width:5px;height:5px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#555d6d,#1b1e24 70%);
+}
+.s-tl{top:6px;left:6px;}.s-tr{top:6px;right:6px;}.s-bl{bottom:6px;left:6px;}.s-br{bottom:6px;right:6px;}
+body.cam-on.view-fpv .screw{display:none;}
+
+/* Center Hardware Telemetry / Deck Monitor */
+.hw-console-head{display:flex;flex-direction:column;gap:6px;}
+body.cam-on.view-fpv .hw-console-head,
+body.cam-on.view-deck .hw-console-head{display:none;}
+
+.con-title{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:10px;font-weight:800;letter-spacing:.14em;color:#9ea6b5;padding:0 2px;
+}
+.spd-pill{
+  font-size:10px;font-weight:800;color:var(--accent);
+  background:#0a0b0e;border:1px solid #2b303a;border-radius:6px;padding:2px 6px;
+}
+.hw-screen{
+  padding:7px 9px;border-radius:10px;background:#07080b;border:1px solid #242832;
+  box-shadow:inset 0 4px 10px rgba(0,0,0,.95);display:flex;flex-direction:column;gap:5px;
+}
+.hw-meter{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:700;color:#8c94a3;font-variant-numeric:tabular-nums;}
+.hw-meter span:last-child{width:32px;text-align:right;color:#d6dbe3;}
+.hw-track{flex:1;height:5px;border-radius:3px;background:#13161c;position:relative;overflow:hidden;}
+
+#deckMonitor{
+  display:none;flex:1;min-height:0;border-radius:12px;overflow:hidden;position:relative;
+  background:#050608;border:1.5px solid #2e3440;box-shadow:inset 0 4px 14px rgba(0,0,0,.95);
+}
+body.cam-on.view-deck #deckMonitor{display:flex;align-items:center;justify-content:center;}
+#deckMonitor #viewCanvas{width:100%;height:100%;object-fit:var(--vid-fit);}
+
+/* Quick Mode / Smoke / Stop Dock inside Center Column */
+.console-controls{
+  display:flex;flex-direction:column;gap:6px;width:100%;pointer-events:auto;
+}
+body.cam-on.view-fpv .console-controls{
+  flex-direction:row;width:auto;align-items:center;justify-content:center;gap:7px;
+  padding:5px 9px;border-radius:13px;
+  background:rgba(10,12,16,.28);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.15);
+}
+.seg-group{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;}
+body.cam-on.view-fpv .seg-group{display:flex;gap:4px;}
+.seg-btn{
+  border:1px solid #2b303a;border-radius:8px;padding:6px 4px;
+  background:linear-gradient(180deg,#232730,#16181e);
+  color:#8d96a6;font-size:9px;font-weight:800;letter-spacing:.05em;cursor:pointer;
+}
+body.cam-on.view-fpv .seg-btn{
+  background:rgba(12,14,19,.24);border-color:rgba(255,255,255,.16);color:#cfd4dc;padding:5px 8px;
+}
+.seg-btn.active{
+  background:linear-gradient(180deg,#fbbf24,#d97706)!important;color:#0f1014!important;
+  border-color:#f59e0b!important;box-shadow:0 0 10px rgba(245,158,11,.35);
+}
+.action-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+body.cam-on.view-fpv .action-pair{display:flex;gap:6px;}
+.smoke-btn{
+  border:1.5px solid #333a48;border-radius:9px;padding:7px 8px;
+  background:linear-gradient(180deg,#282d37,#161920);color:#b8c0cd;
+  font-size:10px;font-weight:800;letter-spacing:.1em;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+}
+body.cam-on.view-fpv .smoke-btn{
+  background:rgba(12,14,19,.28);border-color:rgba(255,255,255,.2);padding:5px 10px;
+}
+.smoke-dot{width:7px;height:7px;border-radius:50%;background:#475569;}
+.smoke-btn.on{
+  border-color:var(--smoke)!important;color:#e0f2fe!important;
+  background:linear-gradient(180deg,#163246,#0d1d29)!important;
+  box-shadow:0 0 12px rgba(56,189,248,.38);
+}
+.smoke-btn.on .smoke-dot{background:var(--smoke);box-shadow:0 0 9px var(--smoke);}
+.stop-btn{
+  border:1.5px solid #7f1d1d;border-radius:9px;padding:7px 10px;
+  background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;
+  font-size:10.5px;font-weight:900;letter-spacing:.14em;cursor:pointer;
+  box-shadow:0 4px 10px rgba(220,38,38,.38);
+}
+body.cam-on.view-fpv .stop-btn{padding:5px 14px;}
+.stop-btn:active{transform:translateY(1px);}
+
+/* Control Modes */
+.ctrl{display:none;width:100%;height:100%;align-items:center;justify-content:center;}
+.ctrl.active{display:flex;}
+
+/* 1. 3D Gimbals (Solid Matte vs Glass-Outline FPV) */
+.gimbal{
+  position:relative;width:min(100%,196px);aspect-ratio:1/1;max-height:86%;
+  border-radius:50%;
+  background:radial-gradient(circle at 50% 42%,#12141a 0%,#060709 80%);
+  border:2.5px solid #2c323e;
+  box-shadow:inset 0 12px 24px rgba(0,0,0,.95),0 2px 0 rgba(255,255,255,.06);
+  display:flex;align-items:center;justify-content:center;
+}
+.groove-v{position:absolute;width:22px;height:74%;border-radius:11px;background:linear-gradient(90deg,#040507,#0f1116 50%,#040507);border:1px solid #1e222b;}
+.groove-h{position:absolute;height:22px;width:74%;border-radius:11px;background:linear-gradient(180deg,#040507,#0f1116 50%,#040507);border:1px solid #1e222b;}
+.ax-lbl{position:absolute;font-size:8.5px;font-weight:800;letter-spacing:.12em;color:#555d6e;pointer-events:none;}
+.ax-t{top:9px;}.ax-b{bottom:9px;}.ax-l{left:10px;}.ax-r{right:10px;}
+.stick-cap{
+  position:relative;z-index:2;width:44%;height:44%;border-radius:50%;
+  background:radial-gradient(circle at 35% 28%,#4b5363 0%,#232730 44%,#13151a 80%,#0c0d10 100%);
+  border:2px solid #454d5e;
+  box-shadow:inset 0 3px 5px rgba(255,255,255,.16),inset 0 -6px 12px rgba(0,0,0,.9),0 10px 20px rgba(0,0,0,.9);
+  transition:transform .09s ease-out,border-color .1s;
+}
+.stick-cap.dragging{transition:none;border-color:var(--accent);}
+.stick-cap::before{
+  content:"";position:absolute;inset:15%;border-radius:50%;
+  background:repeating-radial-gradient(circle at 50% 50%,#121419 0,#121419 2px,#1f232c 2px,#1f232c 4px);
+  border:1px solid rgba(255,255,255,.08);
+}
+.stick-cap::after{
+  content:"";position:absolute;top:50%;left:50%;width:8px;height:8px;
+  transform:translate(-50%,-50%);border-radius:50%;background:#5b6476;
+}
+.stick-cap.dragging::after{background:var(--accent);box-shadow:0 0 10px var(--accent);}
+
+/* Glass-Outline FPV Overrides for Gimbals */
+body.cam-on.view-fpv .gimbal{
+  background:rgba(10,12,16,.16);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  border:1.5px solid rgba(255,255,255,var(--outline-alpha));
+  box-shadow:none;
+}
+body.cam-on.view-fpv .groove-v,
+body.cam-on.view-fpv .groove-h{
+  background:transparent;border:1px dashed rgba(255,255,255,.15);
+}
+body.cam-on.view-fpv .ax-lbl{color:rgba(255,255,255,.45);}
+body.cam-on.view-fpv .stick-cap{
+  background:rgba(10,12,16,.22);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  border:1.5px solid rgba(255,255,255,.35);
+  box-shadow:none;
+}
+body.cam-on.view-fpv .stick-cap::before{display:none;}
+body.cam-on.view-fpv .stick-cap.dragging{
+  border-color:var(--accent);background:rgba(245,158,11,.14);
+  box-shadow:0 0 14px rgba(245,158,11,.32);
+}
+
+/* 2. 3D Lever + Steering Wheel */
+.lever-rail{
+  position:relative;width:76px;height:min(82%,196px);border-radius:18px;
+  background:linear-gradient(90deg,#07080a,#12151c 50%,#07080a);
+  border:2px solid #2d323e;box-shadow:inset 0 8px 16px rgba(0,0,0,.95);
+  display:flex;align-items:center;justify-content:center;
+}
+.lever-mid{position:absolute;left:10px;right:10px;height:2px;background:#2a303c;}
+.lever-thumb{
+  position:relative;z-index:2;width:62px;height:42px;border-radius:12px;
+  background:linear-gradient(180deg,#444b5a 0%,#20242c 55%,#14161c 100%);
+  border:1.5px solid #4e5668;box-shadow:inset 0 2px 2px rgba(255,255,255,.18),0 8px 16px rgba(0,0,0,.92);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  transition:transform .09s ease-out;
+}
+.lever-thumb.dragging{transition:none;border-color:var(--accent);}
+.grip{width:28px;height:2px;border-radius:2px;background:#0c0d11;box-shadow:0 1px 0 rgba(255,255,255,.15);}
+
+.wheel-wrap{width:min(100%,188px);aspect-ratio:1/1;max-height:86%;display:flex;align-items:center;justify-content:center;}
+.wheel{
+  width:100%;height:100%;border-radius:50%;position:relative;border:17px solid #1e2129;
+  box-shadow:inset 0 4px 8px rgba(255,255,255,.12),inset 0 -5px 10px rgba(0,0,0,.92),0 10px 22px rgba(0,0,0,.9),0 0 0 2px #323845;
+  transition:transform .14s ease-out;
+}
+.wheel.dragging{transition:none;}
+.wheel-mark{position:absolute;top:-18px;left:50%;transform:translateX(-50%);width:9px;height:17px;border-radius:3px;background:var(--accent);}
+.spoke-h{position:absolute;top:50%;left:0;right:0;height:14px;transform:translateY(-50%);background:linear-gradient(180deg,#303642,#16191f);}
+.spoke-v{position:absolute;top:50%;left:50%;width:14px;height:50%;transform:translateX(-50%);background:linear-gradient(90deg,#2d323e,#16191f);}
+.wheel-hub{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#3d4352,#16181e 75%);border:2px solid #414857;
+  display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:800;letter-spacing:.1em;color:#aeb5c2;
+}
+
+/* Glass-Outline FPV Overrides for Lever & Wheel */
+body.cam-on.view-fpv .lever-rail{
+  background:rgba(10,12,16,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  border:1.5px solid rgba(255,255,255,var(--outline-alpha));box-shadow:none;
+}
+body.cam-on.view-fpv .lever-mid{background:rgba(255,255,255,.18);}
+body.cam-on.view-fpv .lever-thumb{
+  background:rgba(10,12,16,.24);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  border:1.5px solid rgba(255,255,255,.35);box-shadow:none;
+}
+body.cam-on.view-fpv .lever-thumb.dragging{border-color:var(--accent);background:rgba(245,158,11,.15);}
+body.cam-on.view-fpv .grip{background:rgba(255,255,255,.35);box-shadow:none;}
+body.cam-on.view-fpv .wheel{
+  border:2px solid rgba(255,255,255,var(--outline-alpha));
+  background:rgba(10,12,16,.14);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  box-shadow:none;
+}
+body.cam-on.view-fpv .wheel.dragging{border-color:var(--accent);}
+body.cam-on.view-fpv .wheel-mark{top:-10px;height:14px;}
+body.cam-on.view-fpv .spoke-h,
+body.cam-on.view-fpv .spoke-v{background:rgba(255,255,255,.16);height:2px;}
+body.cam-on.view-fpv .spoke-v{width:2px;height:50%;}
+body.cam-on.view-fpv .wheel-hub{
+  background:rgba(10,12,16,.24);border:1.5px solid rgba(255,255,255,.28);color:#e6e8ec;
+}
+
+/* 3. Gyro Tilt Gauge */
+.gyro-card{width:94%;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;}
+.horizon{
+  width:88px;height:88px;border-radius:50%;position:relative;overflow:hidden;
+  background:#090b0f;border:2px solid #323846;box-shadow:inset 0 4px 12px rgba(0,0,0,.9);
+}
+body.cam-on.view-fpv .horizon{
+  background:rgba(10,12,16,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  border:1.5px solid rgba(255,255,255,var(--outline-alpha));box-shadow:none;
+}
+.horizon-bar{
+  position:absolute;top:50%;left:12%;right:12%;height:4px;border-radius:2px;
+  background:var(--accent);box-shadow:0 0 10px rgba(245,158,11,.75);transform-origin:center;
+}
+.gyro-deg{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;}
+
+/* 4. Tactile 3D Pads */
+.pad-col{display:flex;flex-direction:column;gap:10px;width:86%;height:78%;}
+.pad-row{display:flex;gap:10px;width:96%;height:52%;}
+.pad-btn{
+  flex:1;border-radius:14px;border:1.5px solid #353b48;
+  background:linear-gradient(180deg,#2c313c,#14171d);
+  color:#dce0e8;font-size:11px;font-weight:800;letter-spacing:.1em;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  box-shadow:inset 0 2px 1px rgba(255,255,255,.1),0 6px 14px rgba(0,0,0,.8);
+}
+.pad-btn .arr{font-size:18px;line-height:1;color:#9ea6b5;}
+.pad-btn.pressed{transform:translateY(2px);border-color:var(--accent);color:var(--accent);}
+.pad-btn.pressed .arr{color:var(--accent);}
+body.cam-on.view-fpv .pad-btn{
+  background:rgba(10,12,16,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  border:1.5px solid rgba(255,255,255,var(--outline-alpha));box-shadow:none;
+}
+body.cam-on.view-fpv .pad-btn.pressed{
+  border-color:var(--accent);background:rgba(245,158,11,.16);
+}
+
+/* Camera Gimbal (SG90 Pan / Tilt) */
+.ctrl-zone.right-deck{justify-content:space-between;gap:5px;padding-top:6px;}
+.ctrl-zone.right-deck .zone-tag{display:none;}
+.steer-wrap{
+  flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;
+}
+.right-deck .gimbal,
+.right-deck .wheel-wrap{
+  width:auto;height:min(100%,172px);max-width:100%;max-height:100%;aspect-ratio:1/1;
+}
+.ptz-dock{
+  width:min(100%,214px);flex-shrink:0;padding:6px 8px;border-radius:13px;
+  background:linear-gradient(180deg,#1a1d24,#101217);
+  border:1px solid #2b303a;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 5px 12px rgba(0,0,0,.55);
+  display:flex;flex-direction:column;gap:5px;
+}
+.ptz-head{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.ptz-title{font-size:9px;font-weight:800;letter-spacing:.12em;color:#8e96a6;}
+.ptz-val{font-size:9.5px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
+.ptz-ctr{
+  border:1px solid #353b48;border-radius:6px;padding:2px 7px;
+  background:linear-gradient(180deg,#292e39,#161920);color:var(--text);
+  font-size:9px;font-weight:800;letter-spacing:.08em;cursor:pointer;
+}
+.ptz-ctr:active{transform:translateY(1px);}
+.ptz-body{display:flex;align-items:center;gap:8px;}
+.ptz-pad{
+  position:relative;width:58px;height:58px;flex-shrink:0;border-radius:11px;
+  background:radial-gradient(circle at 50% 50%,#111319,#07080b);
+  border:1.5px solid #2c323e;box-shadow:inset 0 4px 10px rgba(0,0,0,.92);
+  touch-action:none;cursor:crosshair;
+}
+.ptz-pad.dragging{border-color:var(--accent);}
+.ptz-cross-h{
+  position:absolute;left:12%;right:12%;top:50%;height:1px;
+  background:rgba(255,255,255,.12);pointer-events:none;
+}
+.ptz-cross-v{
+  position:absolute;top:12%;bottom:12%;left:50%;width:1px;
+  background:rgba(255,255,255,.12);pointer-events:none;
+}
+.ptz-dot{
+  position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;
+  transform:translate(-50%,-50%);
+  background:var(--accent);border:1.5px solid #fff;
+  box-shadow:0 0 9px rgba(245,158,11,.75);pointer-events:none;
+}
+.ptz-sliders{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;}
+.ptz-sl-row{display:flex;align-items:center;gap:5px;}
+.ptz-sl-row span{width:10px;font-size:9px;font-weight:800;color:#8e96a6;}
+.ptz-rng{flex:1;min-width:0;margin:0;height:16px;accent-color:var(--accent);cursor:pointer;}
+
+body.cam-on.view-fpv .ptz-dock{
+  background:rgba(10,12,16,.16);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  border:1.5px solid rgba(255,255,255,var(--outline-alpha));
+  box-shadow:none;
+}
+body.cam-on.view-fpv .ptz-pad{
+  background:rgba(10,12,16,.20);
+  border:1px solid rgba(255,255,255,var(--outline-alpha));
+  box-shadow:none;
+}
+body.cam-on.view-fpv .ptz-pad.dragging{
+  border-color:var(--accent);background:rgba(245,158,11,.12);
+}
+body.cam-on.view-fpv .ptz-ctr{
+  background:rgba(12,14,19,.28);border-color:rgba(255,255,255,.22);
+}
+
+/* Settings Modal */
+.modal-bg{
+  position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.74);
+  backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;padding:12px;
+  pointer-events:auto;
+}
+.modal-bg.open{display:flex;}
+.modal{
+  width:min(95%,580px);max-height:92%;overflow-y:auto;
+  border-radius:18px;padding:14px 16px;
+  background:linear-gradient(180deg,#1d2129,#111318);
+  border:1.5px solid #323846;box-shadow:0 20px 44px rgba(0,0,0,.92);
+  display:flex;flex-direction:column;gap:10px;
+}
+.modal-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #282d38;padding-bottom:8px;}
+.modal-head h2{margin:0;font-size:13px;letter-spacing:.14em;text-transform:uppercase;}
+.set-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.set-card{
+  padding:9px 10px;border-radius:12px;background:#0d0f13;border:1px solid #252a35;
+  display:flex;flex-direction:column;gap:6px;
+}
+.set-row{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;color:#cfd4dc;gap:8px;}
+.stepper{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.step-btn{
+  width:32px;height:26px;border-radius:8px;border:1px solid #383e4c;
+  background:linear-gradient(180deg,#2b303b,#171a21);color:#fff;font-size:15px;font-weight:700;cursor:pointer;
+}
+.step-val{font-size:12.5px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
+input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
+.toggle{
+  position:relative;width:38px;height:20px;appearance:none;border-radius:10px;
+  background:#232833;border:1px solid #363d4c;cursor:pointer;transition:.18s;flex-shrink:0;
+}
+.toggle::after{
+  content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+  background:#9ca4b3;transition:.18s;
+}
+.toggle:checked{background:rgba(245,158,11,.25);border-color:var(--accent);}
+.toggle:checked::after{left:20px;background:var(--accent);}
+.view-pills{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}
+.fit-pills{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+
+.toast{
+  position:absolute;top:52px;left:50%;transform:translateX(-50%);z-index:60;
+  max-width:86%;padding:7px 14px;border-radius:10px;
+  background:#1c2028;border:1px solid var(--accent);color:#f3f4f6;
+  font-size:11.5px;text-align:center;box-shadow:0 10px 26px rgba(0,0,0,.85);
+  opacity:0;pointer-events:none;transition:opacity .2s;
+}
+.toast.show{opacity:1;}
+</style>
+</head>
+<body class="cam-on view-fpv">
+<svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+  <defs>
+    <filter id="unsharp">
+      <feConvolveMatrix order="3" kernelMatrix="0 -0.6 0 -0.6 3.4 -0.6 0 -0.6 0" preserveAlpha="true"/>
+    </filter>
+  </defs>
+</svg>
+
+<div id="stage">
+  <canvas id="viewCanvas" width="1280" height="940"></canvas>
+  <div id="videoWait" class="video-wait">
+    <strong>GX_W3666 FPV FEED</strong>
+    <span>Waiting for UDP stream from 192.168.18.1:7070...</span>
+  </div>
+
+  <!-- Floating Mini Monitor (view-mini) -->
+  <div id="miniMonitor" title="Tap for FPV fullscreen">
+    <span class="mini-badge">FPV</span>
+  </div>
+
+  <div class="hud">
+    <!-- Top Slim Bar -->
+    <div class="topbar">
+      <div class="hud-group">
+        <button id="btnBle" class="hud-btn">
+          <div id="bleLed" class="dot ble"></div>
+          <span id="bleTxt">CONNECT CAR</span>
+        </button>
+        <div id="camPill" class="cam-pill" title="Tap to wake camera">
+          <div id="camLed" class="dot"></div>
+          <span id="camTxt">0.0 FPS</span>
+        </div>
+        <button id="btnCamToggle" class="hud-btn cam-active">CAM ON</button>
+        <button id="btnView" class="hud-btn">VIEW: FPV</button>
+      </div>
+
+      <div class="motors-hud">
+        <div class="m-bar">
+          <span>L</span>
+          <div class="track"><div id="barL" class="fill"></div></div>
+          <span id="valL">0%</span>
+        </div>
+        <div class="m-bar">
+          <span>R</span>
+          <div class="track"><div id="barR" class="fill"></div></div>
+          <span id="valR">0%</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button id="btnSnap" class="hud-btn">SNAP</button>
+        <button id="btnRec" class="hud-btn"><span class="rec-dot"></span><span id="recLbl">REC</span></button>
+        <button id="btnFull" class="hud-btn">FULL</button>
+        <button id="btnSet" class="hud-btn">SET</button>
+      </div>
+    </div>
+
+    <!-- Main 3-Column Transmitter Chassis -->
+    <div id="chassis" class="chassis">
+      <!-- LEFT DECK: THROTTLE -->
+      <div class="ctrl-zone">
+        <span class="zone-tag">Throttle</span>
+
+        <div class="ctrl ctrl-sticks active">
+          <div id="wellThr" class="gimbal">
+            <div class="groove-v"></div>
+            <span class="ax-lbl ax-t">FWD</span>
+            <span class="ax-lbl ax-b">REV</span>
+            <div id="capThr" class="stick-cap"></div>
+          </div>
+        </div>
+
+        <div class="ctrl ctrl-wheel ctrl-gyro">
+          <div id="leverRail" class="lever-rail">
+            <span class="ax-lbl ax-t">FWD</span>
+            <span class="ax-lbl ax-b">REV</span>
+            <div class="lever-mid"></div>
+            <div id="leverThumb" class="lever-thumb">
+              <div class="grip"></div><div class="grip"></div><div class="grip"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ctrl ctrl-pads">
+          <div class="pad-col">
+            <button id="btnFwd" class="pad-btn"><span class="arr">&#9650;</span>FWD</button>
+            <button id="btnRev" class="pad-btn"><span class="arr">&#9660;</span>REV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- CENTER COLUMN -->
+      <div class="center-col">
+        <div class="screw s-tl"></div><div class="screw s-tr"></div>
+        <div class="screw s-bl"></div><div class="screw s-br"></div>
+
+        <!-- Solid Hardware Telemetry (CAM OFF / MINI) -->
+        <div class="hw-console-head">
+          <div class="con-title">
+            <span>RC-1 HARDWARE</span>
+            <span id="spdBadge" class="spd-pill">75%</span>
+          </div>
+          <div class="hw-screen">
+            <div class="hw-meter">
+              <span>L</span>
+              <div class="hw-track"><div id="hwBarL" class="fill"></div></div>
+              <span id="hwValL">0%</span>
+            </div>
+            <div class="hw-meter">
+              <span>R</span>
+              <div class="hw-track"><div id="hwBarR" class="fill"></div></div>
+              <span id="hwValR">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Framed Center Monitor (DECK) -->
+        <div id="deckMonitor"></div>
+
+        <!-- Mode Chips + Smoke + Stop -->
+        <div class="console-controls">
+          <div class="seg-group">
+            <button class="seg-btn active" data-mode="sticks">STICKS</button>
+            <button class="seg-btn" data-mode="wheel">WHEEL</button>
+            <button class="seg-btn" data-mode="gyro">GYRO</button>
+            <button class="seg-btn" data-mode="pads">PADS</button>
+          </div>
+          <div class="action-pair">
+            <button id="btnSmoke" class="smoke-btn"><span class="smoke-dot"></span><span id="smokeLbl">SMOKE</span></button>
+            <button id="btnStop" class="stop-btn">STOP</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT DECK: CAMERA GIMBAL + STEERING -->
+      <div class="ctrl-zone right-deck">
+        <span class="zone-tag">Steering</span>
+
+        <div id="ptzDock" class="ptz-dock">
+          <div class="ptz-head">
+            <span class="ptz-title">CAM PTZ</span>
+            <span id="ptzVal" class="ptz-val">90&deg; / 90&deg;</span>
+            <button id="btnCtrCam" class="ptz-ctr" type="button">CTR</button>
+          </div>
+          <div class="ptz-body">
+            <div id="ptzPad" class="ptz-pad" title="Drag to pan and tilt camera">
+              <div class="ptz-cross-h"></div>
+              <div class="ptz-cross-v"></div>
+              <div id="ptzDot" class="ptz-dot"></div>
+            </div>
+            <div class="ptz-sliders">
+              <div class="ptz-sl-row">
+                <span>P</span>
+                <input id="rngPan" class="ptz-rng" type="range" min="15" max="165" step="1" value="90">
+              </div>
+              <div class="ptz-sl-row">
+                <span>T</span>
+                <input id="rngTilt" class="ptz-rng" type="range" min="15" max="165" step="1" value="90">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="steer-wrap">
+          <div class="ctrl ctrl-sticks active">
+            <div id="wellStr" class="gimbal">
+              <div class="groove-h"></div>
+              <span class="ax-lbl ax-l">L</span>
+              <span class="ax-lbl ax-r">R</span>
+              <div id="capStr" class="stick-cap"></div>
+            </div>
+          </div>
+
+          <div class="ctrl ctrl-wheel">
+            <div id="wheelWrap" class="wheel-wrap">
+              <div id="wheelEl" class="wheel">
+                <div class="wheel-mark"></div>
+                <div class="spoke-h"></div>
+                <div class="spoke-v"></div>
+                <div class="wheel-hub">RC</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ctrl ctrl-gyro">
+            <div class="gyro-card">
+              <div class="horizon"><div id="horizonBar" class="horizon-bar"></div></div>
+              <div id="gyroDeg" class="gyro-deg">0&deg;</div>
+              <button id="btnGyroZero" class="hud-btn">ZERO TILT</button>
+            </div>
+          </div>
+
+          <div class="ctrl ctrl-pads">
+            <div class="pad-row">
+              <button id="btnLeft" class="pad-btn"><span class="arr">&#9664;</span>LEFT</button>
+              <button id="btnRight" class="pad-btn"><span class="arr">&#9654;</span>RIGHT</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modalBg" class="modal-bg">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Cockpit Settings</h2>
+        <button id="btnCloseSet" class="hud-btn">DONE</button>
+      </div>
+      <div class="set-grid">
+        <div class="set-card">
+          <div class="set-row"><span>Max Speed</span></div>
+          <div class="stepper">
+            <button id="spdDown" class="step-btn">&minus;</button>
+            <span id="lblSpeed" class="step-val">75%</span>
+            <button id="spdUp" class="step-btn">+</button>
+          </div>
+          <div class="set-row"><span>Steer Power</span></div>
+          <div class="stepper">
+            <button id="strDown" class="step-btn">&minus;</button>
+            <span id="lblSteer" class="step-val">85%</span>
+            <button id="strUp" class="step-btn">+</button>
+          </div>
+          <div class="set-row"><span>HUD Outline Opacity</span><span id="lblAlpha" class="step-val">28%</span></div>
+          <input id="rngAlpha" type="range" min="12" max="65" step="2" value="28">
+        </div>
+
+        <div class="set-card">
+          <div class="set-row"><span>Video Position</span></div>
+          <div class="view-pills">
+            <button class="seg-btn set-view-btn" data-view="fpv">FPV</button>
+            <button class="seg-btn set-view-btn" data-view="deck">DECK</button>
+            <button class="seg-btn set-view-btn" data-view="mini">MINI</button>
+          </div>
+          <div class="set-row" style="margin-top:4px;"><span>Video Fit</span></div>
+          <div class="fit-pills">
+            <button class="seg-btn set-fit-btn" data-fit="cover">COVER</button>
+            <button class="seg-btn set-fit-btn" data-fit="contain">CONTAIN</button>
+          </div>
+          <button id="btnWakeCam" class="hud-btn" style="justify-content:center;margin-top:4px;">WAKE CAMERA</button>
+        </div>
+
+        <div class="set-card">
+          <div class="set-row"><span>Haptic Feedback</span><input id="chkHap" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Drive Rumble</span><input id="chkRum" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Click Sound</span><input id="chkSnd" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Swap Left / Right</span><input id="chkSwap" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Invert Steering</span><input id="chkInvS" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Invert Throttle</span><input id="chkInvT" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Invert Pan</span><input id="chkInvPan" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Invert Tilt</span><input id="chkInvTilt" class="toggle" type="checkbox"></div>
+        </div>
+
+        <div class="set-card">
+          <div class="set-row"><span>Sharpen Video</span><input id="chkSharp" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Low-Light Boost</span><input id="chkBoost" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Edge Trim (10px)</span><input id="chkTrim" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>2x HD Upscale</span><input id="chkUp" class="toggle" type="checkbox"></div>
+          <div class="set-row"><span>Mirror / Flip</span><input id="chkMir" class="toggle" type="checkbox"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+</div>
+
+<img id="stream" src="/stream" alt="" style="position:fixed;left:-9999px;top:-9999px;width:16px;height:16px;opacity:0.01;pointer-events:none;">
+
+<script>
+(() => {
+  const SVC_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
+  const CMD_UUID = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
+  const TEL_UUID = 'beb5483e-36e1-4688-b7f5-ea07361b26a9';
+  const VIEW_ORDER = ['fpv', 'deck', 'mini'];
+
+  const cfg = Object.assign({
+    mode: 'sticks',
+    camEnabled: true,
+    viewMode: 'fpv',
+    vidFit: 'cover',
+    speed: 75,
+    steer: 85,
+    outlineAlpha: 28,
+    haptic: true,
+    rumble: false,
+    sound: false,
+    swap: false,
+    invS: false,
+    invT: false,
+    invPan: false,
+    invTilt: false,
+    sharpen: true,
+    lowLight: true,
+    edgeTrim: true,
+    upscale2x: true,
+    mirrored: false
+  }, JSON.parse(localStorage.getItem('rc1_cockpit_v2') || '{}'));
+
+  const state = { x: 0, y: 0, smoke: false, pan: 90, tilt: 90 };
+  const ble = { device: null, cmdChar: null, telChar: null, connected: false, writing: false, pending: false, pendingStop: false, pendingCenter: false, lastTx: 0 };
+  const gyro = { active: false, gotEvent: false, zero: 0, raw: 0 };
+  let isRotated = false, audioCtx = null, toastTimer = null, lastMoveVibe = 0;
+  let recorder = null, recChunks = [], recStart = 0, recTimer = null;
+
+  const nativeBridge = window.AndroidBridge || null;
+  const $ = id => document.getElementById(id);
+  const saveCfg = () => localStorage.setItem('rc1_cockpit_v2', JSON.stringify(cfg));
+
+  // ---------- Always-Horizontal Viewport Engine ----------
+  function fitStage() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const st = $('stage');
+    if (h > w) {
+      isRotated = true;
+      st.style.width = h + 'px';
+      st.style.height = w + 'px';
+      st.style.transform = `translate(${w}px,0) rotate(90deg)`;
+    } else {
+      isRotated = false;
+      st.style.width = w + 'px';
+      st.style.height = h + 'px';
+      st.style.transform = 'none';
+    }
+  }
+  window.addEventListener('resize', fitStage);
+  window.addEventListener('orientationchange', () => setTimeout(fitStage, 120));
+  fitStage();
+
+  function toLocalDelta(el, cx, cy) {
+    const r = el.getBoundingClientRect();
+    const sdx = cx - (r.left + r.width / 2);
+    const sdy = cy - (r.top + r.height / 2);
+    if (isRotated) return { dx: sdy, dy: -sdx, w: r.height, h: r.width };
+    return { dx: sdx, dy: sdy, w: r.width, h: r.height };
+  }
+
+  // ---------- Tactile Haptics + Click Sound ----------
+  function tick(ms = 16, freq = 520) {
+    if (cfg.haptic && typeof navigator.vibrate === 'function') {
+      try { navigator.vibrate(ms); } catch (_) {}
+    }
+    if (cfg.sound) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'triangle'; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.055, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.02);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + 0.022);
+      } catch (_) {}
+    }
+  }
+  function moveTick(ms = 12, freq = 500, force = false) {
+    const now = performance.now();
+    if (!force && (now - lastMoveVibe < 42)) return;
+    lastMoveVibe = now;
+    tick(ms, freq);
+  }
+  setInterval(() => {
+    if (!cfg.haptic || !cfg.rumble || typeof navigator.vibrate !== 'function') return;
+    const thr = Math.abs(state.y);
+    if (thr > 0.15 && (performance.now() - lastMoveVibe > 95)) {
+      try { navigator.vibrate(Math.round(8 + thr * 14)); } catch (_) {}
+    }
+  }, 135);
+
+  function showToast(msg, ms = 3200) {
+    const t = $('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  window.showToast = showToast;
+
+  // ---------- Camera ON/OFF & 3 Switchable View Positions ----------
+  const img = $('stream');
+  const canvas = $('viewCanvas');
+  const ctx = canvas.getContext('2d');
+  const videoWait = $('videoWait');
+
+  function applyCamAndViewUI() {
+    document.body.classList.toggle('cam-on', cfg.camEnabled);
+    document.body.classList.toggle('cam-off', !cfg.camEnabled);
+    document.body.classList.remove('view-fpv', 'view-deck', 'view-mini');
+    document.body.classList.add('view-' + cfg.viewMode);
+
+    $('btnCamToggle').textContent = cfg.camEnabled ? 'CAM ON' : 'CAM OFF';
+    $('btnCamToggle').classList.toggle('cam-active', cfg.camEnabled);
+    $('btnView').textContent = 'VIEW: ' + cfg.viewMode.toUpperCase();
+
+    document.querySelectorAll('.set-view-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.view === cfg.viewMode);
+    });
+    document.querySelectorAll('.set-fit-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.fit === cfg.vidFit);
+    });
+    document.documentElement.style.setProperty('--vid-fit', cfg.vidFit);
+
+    if (!cfg.camEnabled) {
+      videoWait.classList.add('hidden');
+      $('camLed').classList.remove('on');
+      $('camTxt').textContent = 'CAM OFF';
+      return;
+    }
+
+    let target = $('stage');
+    if (cfg.viewMode === 'deck') target = $('deckMonitor');
+    else if (cfg.viewMode === 'mini') target = $('miniMonitor');
+
+    if (canvas.parentElement !== target) {
+      target.prepend(canvas);
+    }
+    if (videoWait.parentElement !== target) {
+      target.appendChild(videoWait);
+    }
+  }
+
+  async function setCamEnabled(on, syncBackend = true) {
+    cfg.camEnabled = !!on;
+    saveCfg();
+    applyCamAndViewUI();
+    if (syncBackend) {
+      try { await fetch('/cam?on=' + (cfg.camEnabled ? 1 : 0), { cache: 'no-store' }); } catch (_) {}
+    }
+    if (cfg.camEnabled) {
+      img.src = '/stream?t=' + Date.now();
+    } else {
+      img.removeAttribute('src');
+    }
+  }
+
+  $('btnCamToggle').addEventListener('click', () => {
+    tick(18, cfg.camEnabled ? 380 : 640);
+    setCamEnabled(!cfg.camEnabled, true);
+  });
+
+  $('btnView').addEventListener('click', () => {
+    const idx = VIEW_ORDER.indexOf(cfg.viewMode);
+    cfg.viewMode = VIEW_ORDER[(idx + 1) % VIEW_ORDER.length];
+    saveCfg();
+    applyCamAndViewUI();
+    tick(14, 580);
+  });
+
+  $('miniMonitor').addEventListener('click', () => {
+    cfg.viewMode = 'fpv';
+    saveCfg();
+    applyCamAndViewUI();
+    tick(14, 620);
+  });
+
+  // ---------- Enhanced Video Canvas Renderer ----------
+  function buildFilter() {
+    const parts = [];
+    if (cfg.sharpen) parts.push('url(#unsharp)');
+    if (cfg.lowLight) parts.push('brightness(1.16) contrast(1.14) saturate(1.08)');
+    return parts.length ? parts.join(' ') : 'none';
+  }
+
+  function renderFrame() {
+    if (!cfg.camEnabled) return;
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      const srcW = img.naturalWidth;
+      const srcH = cfg.edgeTrim ? Math.max(1, img.naturalHeight - 10) : img.naturalHeight;
+      const scale = cfg.upscale2x ? 2 : 1;
+      const dstW = srcW * scale, dstH = srcH * scale;
+      if (canvas.width !== dstW || canvas.height !== dstH) {
+        canvas.width = dstW; canvas.height = dstH;
+      }
+      videoWait.classList.add('hidden');
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.filter = buildFilter();
+      if (cfg.mirrored) {
+        ctx.translate(dstW, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(img, 0, 0, srcW, srcH, 0, 0, dstW, dstH);
+      ctx.restore();
+    }
+  }
+  function renderLoop() { renderFrame(); requestAnimationFrame(renderLoop); }
+  img.addEventListener('load', renderFrame);
+  requestAnimationFrame(renderLoop);
+
+  // ---------- Camera Status Poll & Wake ----------
+  async function pollCam() {
+    if (!cfg.camEnabled) {
+      $('camLed').classList.remove('on');
+      $('camTxt').textContent = 'CAM OFF';
+      return;
+    }
+    try {
+      const r = await fetch('/status', { cache: 'no-store' });
+      if (!r.ok) return;
+      const s = await r.json();
+      $('camLed').classList.toggle('on', !!s.connected);
+      $('camTxt').textContent = s.connected ? (Number(s.fps || 0).toFixed(1) + ' FPS') : 'WAIT';
+      if (cfg.camEnabled && !s.connected && (s.frames || 0) === 0) {
+        videoWait.classList.remove('hidden');
+      }
+    } catch (_) {
+      $('camLed').classList.remove('on');
+      $('camTxt').textContent = 'OFFLINE';
+    }
+  }
+  setInterval(pollCam, 900);
+
+  async function wakeCamera() {
+    tick(14, 600);
+    if (!cfg.camEnabled) {
+      await setCamEnabled(true, true);
+    } else {
+      try { await fetch('/wake', { cache: 'no-store' }); } catch (_) {}
+      img.src = '/stream?t=' + Date.now();
+    }
+    showToast('Camera wake sent (20 36 01)', 1800);
+  }
+  $('camPill').addEventListener('click', wakeCamera);
+  $('btnWakeCam').addEventListener('click', wakeCamera);
+
+  // ---------- Motor Telemetry UI ----------
+  function setBarPair(bar1, val1, bar2, val2, pct) {
+    const txt = (pct > 0 ? '+' : '') + pct + '%';
+    val1.textContent = txt; val2.textContent = txt;
+    const w = Math.min(50, Math.abs(pct) / 2);
+    const left = pct >= 0 ? '50%' : (50 - w) + '%';
+    const bg = pct >= 0 ? '#f59e0b' : '#ef4444';
+    [bar1, bar2].forEach(b => { b.style.left = left; b.style.width = w + '%'; b.style.background = bg; });
+  }
+  function updateMotorsUI(lPct, rPct) {
+    setBarPair($('barL'), $('valL'), $('hwBarL'), $('hwValL'), lPct);
+    setBarPair($('barR'), $('valR'), $('hwBarR'), $('hwValR'), rPct);
+  }
+
+  function syncSmokeUI(on) {
+    state.smoke = !!on;
+    $('btnSmoke').classList.toggle('on', state.smoke);
+    $('smokeLbl').textContent = state.smoke ? 'SMOKE ON' : 'SMOKE';
+  }
+
+  // ---------- Native Android BLE/Wi-Fi + Web Bluetooth Fallback ----------
+  function setBleUI(connected, label) {
+    ble.connected = !!connected;
+    $('bleLed').classList.toggle('on', ble.connected);
+    $('btnBle').classList.toggle('ble-ok', ble.connected);
+    $('bleTxt').textContent = label || (ble.connected ? 'CONNECTED' : 'CONNECT CAR');
+    if (!ble.connected) updateMotorsUI(0, 0);
+  }
+
+  window.onNativeTransport = (connected, mode, label) => {
+    setBleUI(connected, label);
+    if (connected) sendBlePacket(false, false);
+  };
+  window.onNativeTelemetry = (lPct, rPct, smokeOn) => {
+    updateMotorsUI(lPct, rPct);
+    syncSmokeUI(!!smokeOn);
+  };
+
+  function onTelemetryChanged(ev) {
+    const dv = ev.target.value;
+    if (!dv || dv.byteLength < 3) return;
+    updateMotorsUI(dv.getInt8(0), dv.getInt8(1));
+    syncSmokeUI(dv.getUint8(2) === 1);
+  }
+
+  async function connectBLE() {
+    tick(18, 620);
+    if (nativeBridge) {
+      nativeBridge.connect();
+      return;
+    }
+    if (!navigator.bluetooth) {
+      showToast('Web Bluetooth unavailable. Open in Android Chrome on http://127.0.0.1:8088.');
+      return;
+    }
+    if (ble.connected && ble.device && ble.device.gatt.connected) {
+      ble.device.gatt.disconnect();
+      return;
+    }
+    try {
+      const dev = await navigator.bluetooth.requestDevice({
+        filters: [{ name: 'RC-1-CAR' }, { services: [SVC_UUID] }],
+        optionalServices: [SVC_UUID]
+      });
+      ble.device = dev;
+      dev.addEventListener('gattserverdisconnected', () => {
+        ble.cmdChar = null; ble.telChar = null;
+        setBleUI(false);
+        showToast('BLE disconnected');
+      });
+      const server = await dev.gatt.connect();
+      const service = await server.getPrimaryService(SVC_UUID);
+      ble.cmdChar = await service.getCharacteristic(CMD_UUID);
+      ble.telChar = await service.getCharacteristic(TEL_UUID);
+      await ble.telChar.startNotifications();
+      ble.telChar.addEventListener('characteristicvaluechanged', onTelemetryChanged);
+      setBleUI(true);
+      showToast('Connected to RC-1-CAR over BLE', 2000);
+      sendBlePacket(false);
+    } catch (err) {
+      setBleUI(false);
+      if (err && err.name !== 'NotFoundError') showToast('BLE error: ' + err.message);
+    }
+  }
+  $('btnBle').addEventListener('click', connectBLE);
+
+  async function sendBlePacket(stopAll = false, centerCam = false) {
+    if (!ble.connected || (!nativeBridge && !ble.cmdChar)) return;
+    if (ble.writing) {
+      ble.pending = true;
+      if (stopAll) ble.pendingStop = true;
+      if (centerCam) ble.pendingCenter = true;
+      return;
+    }
+    const xOut = stopAll ? 0 : Math.round(Math.max(-1, Math.min(1, state.x * (cfg.steer / 100) * (cfg.invS ? -1 : 1))) * 100);
+    const yOut = stopAll ? 0 : Math.round(Math.max(-1, Math.min(1, state.y * (cfg.invT ? -1 : 1))) * 100);
+    const spd  = Math.max(30, Math.min(100, cfg.speed));
+    const flags = (state.smoke && !stopAll ? 1 : 0) | (stopAll ? 2 : 0) | (centerCam ? 4 : 0);
+
+    const rawPan  = Math.max(15, Math.min(165, Math.round(state.pan)));
+    const rawTilt = Math.max(15, Math.min(165, Math.round(state.tilt)));
+    const panOut  = centerCam ? 90 : (cfg.invPan ? (180 - rawPan) : rawPan);
+    const tiltOut = centerCam ? 90 : (cfg.invTilt ? (180 - rawTilt) : rawTilt);
+
+    if (nativeBridge) {
+      nativeBridge.sendCommand(xOut, yOut, spd, flags, panOut, tiltOut);
+      ble.lastTx = performance.now();
+      return;
+    }
+
+    const buf = new ArrayBuffer(6);
+    const dv = new DataView(buf);
+    dv.setInt8(0, xOut);
+    dv.setInt8(1, yOut);
+    dv.setUint8(2, spd);
+    dv.setUint8(3, flags);
+    dv.setUint8(4, panOut);
+    dv.setUint8(5, tiltOut);
+
+    ble.writing = true;
+    try {
+      await ble.cmdChar.writeValueWithoutResponse(buf);
+      ble.lastTx = performance.now();
+    } catch (_) {
+    } finally {
+      ble.writing = false;
+      if (ble.pending) {
+        const pStop = ble.pendingStop;
+        const pCtr = ble.pendingCenter;
+        ble.pending = false;
+        ble.pendingStop = false;
+        ble.pendingCenter = false;
+        sendBlePacket(pStop, pCtr);
+      }
+    }
+  }
+
+  setInterval(() => {
+    if (!ble.connected) return;
+    const now = performance.now();
+    const moving = Math.abs(state.x) > 0.02 || Math.abs(state.y) > 0.02;
+    if ((moving && now - ble.lastTx >= 48) || (now - ble.lastTx >= 200)) {
+      sendBlePacket(false, false);
+    }
+  }, 25);
+
+  function pushNow(stopAll = false, centerCam = false) { sendBlePacket(stopAll, centerCam); }
+
+  $('btnSmoke').addEventListener('click', () => {
+    syncSmokeUI(!state.smoke);
+    tick(24, state.smoke ? 680 : 380);
+    pushNow(false);
+  });
+
+  $('btnStop').addEventListener('pointerdown', e => {
+    e.preventDefault();
+    tick(45, 260);
+    resetAll();
+    syncSmokeUI(false);
+    updateMotorsUI(0, 0);
+    pushNow(true);
+  });
+  window.addEventListener('blur', () => { resetAll(); pushNow(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { resetAll(); pushNow(false); } });
+
+  // ---------- Snapshot, Record, Fullscreen ----------
+  function saveBlobFile(blob, fname, mime) {
+    if (!blob) return;
+    if (nativeBridge && typeof nativeBridge.saveMedia === 'function') {
+      const fr = new FileReader();
+      fr.onloadend = () => {
+        if (typeof fr.result === 'string') nativeBridge.saveMedia(fr.result, fname, mime);
+      };
+      fr.readAsDataURL(blob);
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = fname; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('btnSnap').addEventListener('click', async () => {
+    if (!cfg.camEnabled) return;
+    tick(16, 640);
+    const fname = 'rc1_' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
+    if (img.naturalWidth > 0) {
+      renderFrame();
+      canvas.toBlob(blob => saveBlobFile(blob, fname, 'image/jpeg'), 'image/jpeg', 0.94);
+      return;
+    }
+    try {
+      const r = await fetch('/frame.jpg', { cache: 'no-store' });
+      if (!r.ok) return;
+      saveBlobFile(await r.blob(), fname, 'image/jpeg');
+    } catch (_) {}
+  });
+
+  function fmtTime(sec) {
+    return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+  }
+  $('btnRec').addEventListener('click', () => {
+    if (!cfg.camEnabled) return;
+    tick(16, 560);
+    if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+    if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+      showToast('MediaRecorder not supported in this browser.');
+      return;
+    }
+    renderFrame();
+    const stream = canvas.captureStream(30);
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '');
+    recChunks = [];
+    recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    recorder.ondataavailable = e => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+    recorder.onstop = () => {
+      clearInterval(recTimer);
+      $('btnRec').classList.remove('rec');
+      $('recLbl').textContent = 'REC';
+      if (!recChunks.length) return;
+      const blob = new Blob(recChunks, { type: 'video/webm' });
+      const fname = 'rc1_' + new Date().toISOString().replace(/[:.]/g, '-') + '.webm';
+      saveBlobFile(blob, fname, 'video/webm');
+    };
+    recorder.start(250);
+    recStart = Date.now();
+    $('btnRec').classList.add('rec');
+    $('recLbl').textContent = '00:00';
+    recTimer = setInterval(() => {
+      $('recLbl').textContent = fmtTime(Math.floor((Date.now() - recStart) / 1000));
+    }, 500);
+  });
+
+  $('btnFull').addEventListener('click', async () => {
+    tick(16, 620);
+    if (nativeBridge && typeof nativeBridge.setImmersive === 'function') {
+      nativeBridge.setImmersive();
+      return;
+    }
+    const d = document, el = d.documentElement;
+    const fs = d.fullscreenElement || d.webkitFullscreenElement;
+    if (fs) { try { await (d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen()); } catch (_) {} return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) {
+      try {
+        await req.call(el);
+        if (screen.orientation && screen.orientation.lock) {
+          try { await screen.orientation.lock('landscape'); } catch (_) {}
+        }
+        return;
+      } catch (_) {}
+    }
+    showToast('Tap browser menu -> Add to Home Screen for full screen.');
+  });
+
+  // ---------- Mode & Settings ----------
+  function syncSettingsUI() {
+    $('lblSpeed').textContent = cfg.speed + '%';
+    $('spdBadge').textContent = cfg.speed + '%';
+    $('lblSteer').textContent = cfg.steer + '%';
+    $('lblAlpha').textContent = cfg.outlineAlpha + '%';
+    $('rngAlpha').value = cfg.outlineAlpha;
+    document.documentElement.style.setProperty('--outline-alpha', (cfg.outlineAlpha / 100).toFixed(2));
+    $('chkHap').checked = cfg.haptic;
+    $('chkRum').checked = cfg.rumble;
+    $('chkSnd').checked = cfg.sound;
+    $('chkSwap').checked = cfg.swap;
+    $('chkInvS').checked = cfg.invS;
+    $('chkInvT').checked = cfg.invT;
+    $('chkInvPan').checked = cfg.invPan;
+    $('chkInvTilt').checked = cfg.invTilt;
+    $('chkSharp').checked = cfg.sharpen;
+    $('chkBoost').checked = cfg.lowLight;
+    $('chkTrim').checked = cfg.edgeTrim;
+    $('chkUp').checked = cfg.upscale2x;
+    $('chkMir').checked = cfg.mirrored;
+    $('chassis').classList.toggle('swapped', cfg.swap);
+    applyCamAndViewUI();
+  }
+
+  function applyMode(m) {
+    cfg.mode = m; saveCfg(); resetAll();
+    document.querySelectorAll('.ctrl').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.ctrl-' + m).forEach(el => el.classList.add('active'));
+    document.querySelectorAll('.seg-btn[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    if (m === 'gyro') enableGyro();
+    tick(16, 540);
+  }
+  document.querySelectorAll('.seg-btn[data-mode]').forEach(b => b.addEventListener('click', () => applyMode(b.dataset.mode)));
+
+  document.querySelectorAll('.set-view-btn').forEach(b => b.addEventListener('click', () => {
+    cfg.viewMode = b.dataset.view;
+    saveCfg();
+    applyCamAndViewUI();
+    tick(14, 580);
+  }));
+  document.querySelectorAll('.set-fit-btn').forEach(b => b.addEventListener('click', () => {
+    cfg.vidFit = b.dataset.fit;
+    saveCfg();
+    applyCamAndViewUI();
+    tick(14, 560);
+  }));
+
+  $('btnSet').addEventListener('click', () => { tick(14); resetAll(); pushNow(false); $('modalBg').classList.add('open'); });
+  $('btnCloseSet').addEventListener('click', () => { tick(14); $('modalBg').classList.remove('open'); });
+  $('modalBg').addEventListener('click', e => { if (e.target === $('modalBg')) $('modalBg').classList.remove('open'); });
+
+  $('spdDown').addEventListener('click', () => { cfg.speed = Math.max(30, cfg.speed - 5); saveCfg(); syncSettingsUI(); tick(14); });
+  $('spdUp').addEventListener('click', () => { cfg.speed = Math.min(100, cfg.speed + 5); saveCfg(); syncSettingsUI(); tick(14); });
+  $('strDown').addEventListener('click', () => { cfg.steer = Math.max(40, cfg.steer - 5); saveCfg(); syncSettingsUI(); tick(14); });
+  $('strUp').addEventListener('click', () => { cfg.steer = Math.min(100, cfg.steer + 5); saveCfg(); syncSettingsUI(); tick(14); });
+  $('rngAlpha').addEventListener('input', e => { cfg.outlineAlpha = +e.target.value; saveCfg(); syncSettingsUI(); });
+  $('chkHap').addEventListener('change', e => { cfg.haptic = e.target.checked; saveCfg(); tick(18); });
+  $('chkRum').addEventListener('change', e => { cfg.rumble = e.target.checked; saveCfg(); tick(20, 420); });
+  $('chkSnd').addEventListener('change', e => { cfg.sound = e.target.checked; saveCfg(); tick(16, 660); });
+  $('chkSwap').addEventListener('change', e => { cfg.swap = e.target.checked; saveCfg(); syncSettingsUI(); tick(16); });
+  $('chkInvS').addEventListener('change', e => { cfg.invS = e.target.checked; saveCfg(); tick(14); });
+  $('chkInvT').addEventListener('change', e => { cfg.invT = e.target.checked; saveCfg(); tick(14); });
+  $('chkInvPan').addEventListener('change', e => { cfg.invPan = e.target.checked; saveCfg(); tick(14); pushNow(false, false); });
+  $('chkInvTilt').addEventListener('change', e => { cfg.invTilt = e.target.checked; saveCfg(); tick(14); pushNow(false, false); });
+  $('chkSharp').addEventListener('change', e => { cfg.sharpen = e.target.checked; saveCfg(); renderFrame(); });
+  $('chkBoost').addEventListener('change', e => { cfg.lowLight = e.target.checked; saveCfg(); renderFrame(); });
+  $('chkTrim').addEventListener('change', e => { cfg.edgeTrim = e.target.checked; saveCfg(); renderFrame(); });
+  $('chkUp').addEventListener('change', e => { cfg.upscale2x = e.target.checked; saveCfg(); renderFrame(); });
+  $('chkMir').addEventListener('change', e => { cfg.mirrored = e.target.checked; saveCfg(); renderFrame(); });
+
+  // ---------- MODE 1: Dual 3D Joysticks ----------
+  function bindAxisStick(well, cap, axis) {
+    let pid = null, lastNotch = 0;
+    function update(cx, cy) {
+      const d = toLocalDelta(well, cx, cy);
+      const maxR = Math.min(d.w, d.h) * 0.31;
+      let v = 0;
+      if (axis === 'y') {
+        const dy = Math.max(-maxR, Math.min(maxR, d.dy));
+        cap.style.transform = `translate(0px,${dy}px)`;
+        v = -dy / maxR;
+        state.y = Math.abs(v) < 0.08 ? 0 : v;
+      } else {
+        const dx = Math.max(-maxR, Math.min(maxR, d.dx));
+        cap.style.transform = `translate(${dx}px,0px)`;
+        v = dx / maxR;
+        state.x = Math.abs(v) < 0.08 ? 0 : v;
+      }
+      const notch = Math.round(v * 6);
+      if (notch !== lastNotch) {
+        lastNotch = notch;
+        const mag = Math.abs(notch);
+        if (mag === 6) moveTick(28, 360, true);
+        else if (mag === 0) moveTick(16, 460, true);
+        else moveTick(10 + mag, 480 + mag * 25, false);
+      }
+    }
+    well.addEventListener('pointerdown', e => {
+      e.preventDefault(); pid = e.pointerId; lastNotch = 0;
+      try { well.setPointerCapture(pid); } catch (_) {}
+      cap.classList.add('dragging'); moveTick(16, 520, true); update(e.clientX, e.clientY);
+    });
+    well.addEventListener('pointermove', e => { if (e.pointerId === pid) update(e.clientX, e.clientY); });
+    function end(e) {
+      if (e && e.pointerId !== pid) return;
+      if (lastNotch !== 0) moveTick(14, 410, true);
+      pid = null; lastNotch = 0; cap.classList.remove('dragging'); cap.style.transform = 'translate(0,0)';
+      if (axis === 'y') state.y = 0; else state.x = 0;
+      pushNow(false);
+    }
+    well.addEventListener('pointerup', end);
+    well.addEventListener('pointercancel', end);
+    return () => { pid = null; lastNotch = 0; cap.classList.remove('dragging'); cap.style.transform = 'translate(0,0)'; };
+  }
+  const resetThrStick = bindAxisStick($('wellThr'), $('capThr'), 'y');
+  const resetStrStick = bindAxisStick($('wellStr'), $('capStr'), 'x');
+
+  // ---------- Camera Gimbal (SG90 Pan / Tilt) ----------
+  const ptzPad = $('ptzPad'), ptzDot = $('ptzDot'), ptzVal = $('ptzVal');
+  const rngPan = $('rngPan'), rngTilt = $('rngTilt');
+  let ptzPid = null, lastPtzNotchP = 90, lastPtzNotchT = 90;
+
+  function syncPtzUI() {
+    const p = Math.max(15, Math.min(165, Math.round(state.pan)));
+    const t = Math.max(15, Math.min(165, Math.round(state.tilt)));
+    state.pan = p; state.tilt = t;
+    rngPan.value = p;
+    rngTilt.value = t;
+    ptzVal.textContent = p + '\u00B0 / ' + t + '\u00B0';
+    const px = 12 + ((p - 15) / 150) * 76;
+    const py = 88 - ((t - 15) / 150) * 76;
+    ptzDot.style.left = px + '%';
+    ptzDot.style.top = py + '%';
+  }
+
+  function ptzTick(p, t) {
+    const np = Math.round(p / 10), nt = Math.round(t / 10);
+    if (np !== lastPtzNotchP || nt !== lastPtzNotchT) {
+      lastPtzNotchP = np; lastPtzNotchT = nt;
+      moveTick(10, (p === 90 && t === 90) ? 620 : 530, false);
+    }
+  }
+
+  function updatePtzPad(cx, cy) {
+    const d = toLocalDelta(ptzPad, cx, cy);
+    const rx = Math.max(12, d.w * 0.42), ry = Math.max(12, d.h * 0.42);
+    const nx = Math.max(-1, Math.min(1, d.dx / rx));
+    const ny = Math.max(-1, Math.min(1, -d.dy / ry));
+    state.pan = Math.round(90 + nx * 75);
+    state.tilt = Math.round(90 + ny * 75);
+    syncPtzUI();
+    ptzTick(state.pan, state.tilt);
+    pushNow(false, false);
+  }
+
+  ptzPad.addEventListener('pointerdown', e => {
+    e.preventDefault(); ptzPid = e.pointerId;
+    try { ptzPad.setPointerCapture(ptzPid); } catch (_) {}
+    ptzPad.classList.add('dragging');
+    moveTick(14, 540, true);
+    updatePtzPad(e.clientX, e.clientY);
+  });
+  ptzPad.addEventListener('pointermove', e => { if (e.pointerId === ptzPid) updatePtzPad(e.clientX, e.clientY); });
+  function endPtzPad(e) {
+    if (e && e.pointerId !== ptzPid) return;
+    ptzPid = null;
+    ptzPad.classList.remove('dragging');
+    pushNow(false, false);
+  }
+  ptzPad.addEventListener('pointerup', endPtzPad);
+  ptzPad.addEventListener('pointercancel', endPtzPad);
+
+  rngPan.addEventListener('input', e => {
+    state.pan = +e.target.value;
+    syncPtzUI();
+    ptzTick(state.pan, state.tilt);
+    pushNow(false, false);
+  });
+  rngTilt.addEventListener('input', e => {
+    state.tilt = +e.target.value;
+    syncPtzUI();
+    ptzTick(state.pan, state.tilt);
+    pushNow(false, false);
+  });
+  $('btnCtrCam').addEventListener('click', () => {
+    state.pan = 90; state.tilt = 90;
+    lastPtzNotchP = 9; lastPtzNotchT = 9;
+    syncPtzUI();
+    tick(18, 660);
+    pushNow(false, true);
+  });
+  syncPtzUI();
+
+  // ---------- MODE 2 & GYRO: 3D Throttle Lever ----------
+  const leverRail = $('leverRail'), leverThumb = $('leverThumb');
+  let levPid = null, levNotch = 0;
+  function updateLever(cx, cy) {
+    const d = toLocalDelta(leverRail, cx, cy);
+    const maxY = d.h * 0.35;
+    const dy = Math.max(-maxY, Math.min(maxY, d.dy));
+    leverThumb.style.transform = `translateY(${dy}px)`;
+    const v = -dy / maxY;
+    state.y = Math.abs(v) < 0.08 ? 0 : v;
+    const notch = Math.round(v * 6);
+    if (notch !== levNotch) {
+      levNotch = notch;
+      const mag = Math.abs(notch);
+      if (mag === 6) moveTick(28, 360, true);
+      else if (mag === 0) moveTick(16, 460, true);
+      else moveTick(10 + mag, 480 + mag * 25, false);
+    }
+  }
+  leverRail.addEventListener('pointerdown', e => {
+    e.preventDefault(); levPid = e.pointerId; levNotch = 0;
+    try { leverRail.setPointerCapture(levPid); } catch (_) {}
+    leverThumb.classList.add('dragging'); moveTick(16, 520, true); updateLever(e.clientX, e.clientY);
+  });
+  leverRail.addEventListener('pointermove', e => { if (e.pointerId === levPid) updateLever(e.clientX, e.clientY); });
+  function endLever(e) {
+    if (e && e.pointerId !== levPid) return;
+    if (levNotch !== 0) moveTick(14, 410, true);
+    levPid = null; levNotch = 0; leverThumb.classList.remove('dragging'); leverThumb.style.transform = 'translateY(0)';
+    state.y = 0; pushNow(false);
+  }
+  leverRail.addEventListener('pointerup', endLever);
+  leverRail.addEventListener('pointercancel', endLever);
+
+  // ---------- MODE 2: 3D Steering Wheel ----------
+  const wheelWrap = $('wheelWrap'), wheelEl = $('wheelEl');
+  let whlPid = null, whlStart = 0, whlBase = 0, whlNotch = 0;
+  function wheelAng(cx, cy) {
+    const d = toLocalDelta(wheelWrap, cx, cy);
+    return Math.atan2(d.dy, d.dx) * 180 / Math.PI;
+  }
+  wheelWrap.addEventListener('pointerdown', e => {
+    e.preventDefault(); whlPid = e.pointerId; whlNotch = 0;
+    try { wheelWrap.setPointerCapture(whlPid); } catch (_) {}
+    wheelEl.classList.add('dragging'); whlStart = wheelAng(e.clientX, e.clientY); whlBase = state.x * 110;
+    moveTick(16, 520, true);
+  });
+  wheelWrap.addEventListener('pointermove', e => {
+    if (e.pointerId !== whlPid) return;
+    let diff = wheelAng(e.clientX, e.clientY) - whlStart;
+    if (diff > 180) diff -= 360;
+    if (diff < -180) diff += 360;
+    const deg = Math.max(-110, Math.min(110, whlBase + diff));
+    wheelEl.style.transform = `rotate(${deg}deg)`;
+    state.x = Math.abs(deg) < 6 ? 0 : deg / 110;
+    const notch = Math.round((deg / 110) * 7);
+    if (notch !== whlNotch) {
+      whlNotch = notch;
+      const mag = Math.abs(notch);
+      if (mag === 7) moveTick(28, 360, true);
+      else if (mag === 0) moveTick(16, 460, true);
+      else moveTick(9 + mag, 480 + mag * 22, false);
+    }
+  });
+  function endWheel(e) {
+    if (e && e.pointerId !== whlPid) return;
+    if (whlNotch !== 0) moveTick(14, 410, true);
+    whlPid = null; whlNotch = 0; wheelEl.classList.remove('dragging'); wheelEl.style.transform = 'rotate(0deg)';
+    state.x = 0; pushNow(false);
+  }
+  wheelWrap.addEventListener('pointerup', endWheel);
+  wheelWrap.addEventListener('pointercancel', endWheel);
+
+  // ---------- MODE 3: Gyro Tilt Steering ----------
+  function onOrientation(ev) {
+    const isLand = window.innerWidth > window.innerHeight;
+    const raw = isLand ? ev.beta : ev.gamma;
+    if (raw === null || raw === undefined) return;
+    if (!gyro.gotEvent) { gyro.gotEvent = true; gyro.zero = raw; }
+    gyro.raw = raw;
+    if (cfg.mode !== 'gyro' || !gyro.active) return;
+    const delta = Math.max(-45, Math.min(45, raw - gyro.zero));
+    $('gyroDeg').textContent = Math.round(delta) + '\u00B0';
+    $('horizonBar').style.transform = `rotate(${delta}deg)`;
+    state.x = Math.abs(delta) < 5 ? 0 : Math.max(-1, Math.min(1, delta / 35));
+  }
+  async function enableGyro() {
+    if (!window.DeviceOrientationEvent) { showToast('No gyro sensor detected'); return; }
+    try {
+      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') return;
+      }
+      if (!gyro.active) {
+        gyro.active = true;
+        window.addEventListener('deviceorientation', onOrientation);
+      }
+    } catch (_) {}
+  }
+  $('btnGyroZero').addEventListener('click', () => {
+    gyro.zero = gyro.raw;
+    tick(14, 580);
+    showToast('Gyro zeroed', 1200);
+  });
+
+  // ---------- MODE 4: Tactile Multi-Touch Pads ----------
+  const pads = { f: false, b: false, l: false, r: false };
+  function syncPads() {
+    state.y = (pads.f ? 1 : 0) - (pads.b ? 1 : 0);
+    state.x = (pads.r ? 1 : 0) - (pads.l ? 1 : 0);
+    pushNow(false);
+  }
+  function bindPad(el, key) {
+    let pid = null;
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault(); pid = e.pointerId;
+      try { el.setPointerCapture(pid); } catch (_) {}
+      pads[key] = true; el.classList.add('pressed'); tick(20, 560); syncPads();
+    });
+    function up(e) {
+      if (e && e.pointerId !== pid) return;
+      pid = null; pads[key] = false; el.classList.remove('pressed'); syncPads();
+    }
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+  bindPad($('btnFwd'), 'f'); bindPad($('btnRev'), 'b');
+  bindPad($('btnLeft'), 'l'); bindPad($('btnRight'), 'r');
+
+  function resetAll() {
+    resetThrStick(); resetStrStick();
+    levPid = null; levNotch = 0; leverThumb.classList.remove('dragging'); leverThumb.style.transform = 'translateY(0)';
+    whlPid = null; whlNotch = 0; wheelEl.classList.remove('dragging'); wheelEl.style.transform = 'rotate(0deg)';
+    Object.keys(pads).forEach(k => pads[k] = false);
+    document.querySelectorAll('.pad-btn').forEach(b => b.classList.remove('pressed'));
+    state.x = 0; state.y = 0;
+  }
+
+  syncSettingsUI();
+  setCamEnabled(cfg.camEnabled, !cfg.camEnabled);
+  applyMode(cfg.mode);
+  pollCam();
+})();
+</script>
+</body>
+</html>
