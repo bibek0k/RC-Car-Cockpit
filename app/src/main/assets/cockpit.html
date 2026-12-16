@@ -1191,9 +1191,18 @@ body.launch-online #btnCamToggle{display:none!important;}
   }
   function renderLoop() { renderFrame(); requestAnimationFrame(renderLoop); }
   img.addEventListener('load', renderFrame);
+  img.addEventListener('error', () => {
+    if (cfg.appMode === 'online' && img.hasAttribute('crossorigin')) {
+      img.removeAttribute('crossorigin');
+      if (cfg.onlineUrl) {
+        img.src = cfg.onlineUrl + '/stream?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+      }
+    }
+  });
   requestAnimationFrame(renderLoop);
 
   // ---------- Camera Status Poll & Wake ----------
+  let lastOnlineRetry = 0;
   async function pollCam() {
     if (cfg.appMode === 'online') {
       if (!cfg.onlineUrl) {
@@ -1206,16 +1215,23 @@ body.launch-online #btnCamToggle{display:none!important;}
         const r = await fetch(url, { cache: 'no-store' });
         if (!r.ok) {
           $('camLed').classList.remove('on');
-          $('camTxt').textContent = 'PIN ERR';
+          $('camTxt').textContent = (r.status === 401) ? 'PIN ERR' : ('HTTP ' + r.status);
           return;
         }
         const h = await r.json();
         const c = h.camera || {};
         const rel = h.relay || {};
-        $('camLed').classList.toggle('on', !!c.connected);
-        $('camTxt').textContent = c.connected ? (Number(c.fps || 0).toFixed(1) + ' FPS') : 'RELAY WAIT';
-        setBleUI(true, rel.esp_online ? 'ONLINE' : 'RELAY');
-        if (c.connected || (c.frames || 0) > 0) videoWait.classList.add('hidden');
+        const camOnline = (typeof h.cameraOnline === 'boolean') ? h.cameraOnline : !!c.connected;
+        const camFps = (typeof h.cameraFps === 'number') ? h.cameraFps : Number(c.fps || 0);
+        const espOnline = (typeof h.esp32Online === 'boolean') ? h.esp32Online : !!rel.esp_online;
+        $('camLed').classList.toggle('on', camOnline);
+        $('camTxt').textContent = camOnline ? (camFps.toFixed(1) + ' FPS') : 'RELAY WAIT';
+        setBleUI(true, espOnline ? 'ONLINE' : 'RELAY');
+        if (camOnline && img.naturalWidth === 0 && (Date.now() - lastOnlineRetry > 3500)) {
+          lastOnlineRetry = Date.now();
+          img.src = cfg.onlineUrl + '/stream?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+        }
+        if (camOnline || (c.frames || 0) > 0) videoWait.classList.add('hidden');
       } catch (_) {
         $('camLed').classList.remove('on');
         $('camTxt').textContent = 'OFFLINE';
