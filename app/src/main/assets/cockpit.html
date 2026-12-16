@@ -698,34 +698,57 @@
   /* OLED Studio Modal */
   .studio-card { width: min(640px, 95vw) !important; max-height: 92vh; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
   .studio-body { overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
-  .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 7px; }
   .preset-btn {
-    padding: 9px 8px;
+    padding: 6px;
     border-radius: 10px;
     border: 1px solid var(--border);
     background: #0d1017;
-    text-align: left;
+    text-align: center;
     cursor: pointer;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    align-items: center;
+    gap: 5px;
   }
-  .preset-btn.active { border-color: var(--blue); background: #0f2030; box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.28); }
-  .preset-btn strong { font-size: 11.5px; color: var(--text); }
-  .preset-btn span { font-size: 9.5px; color: var(--muted); }
+  .preset-btn.active { border-color: var(--blue); background: #0f2030; box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.36), 0 0 14px rgba(56, 189, 248, 0.16); }
+  .preset-btn strong { font-size: 10.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+  .oled-thumb {
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    image-rendering: pixelated;
+    background: #05070a;
+    border: 1.5px solid #1a283b;
+    border-radius: 5px;
+    display: block;
+  }
+  .stor-track { width: 100%; height: 5px; border-radius: 99px; background: #080b10; border: 1px solid var(--border); overflow: hidden; margin-bottom: 8px; }
+  .stor-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--blue), var(--emerald)); transition: width 0.2s ease; }
   .slot-list { display: flex; flex-direction: column; gap: 6px; }
   .slot-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 7px 10px;
+    gap: 10px;
+    padding: 7px 9px;
     border-radius: 10px;
     border: 1px solid var(--border);
     background: #0d1017;
     font-size: 11.5px;
   }
-  .slot-row.active { border-color: var(--emerald); }
+  .slot-row.active { border-color: var(--emerald); background: #0d1b18; }
+  .slot-thumb {
+    width: 88px;
+    height: 44px;
+    flex-shrink: 0;
+    image-rendering: pixelated;
+    background: #05070a;
+    border: 1.5px solid #1a283b;
+    border-radius: 5px;
+  }
+  .slot-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .slot-meta strong { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot-meta span { font-size: 10px; color: var(--muted); }
   .oled-screen-box {
     background: #03060c;
     border: 2px solid #1e2a3b;
@@ -1829,10 +1852,11 @@
       <div id="tabOledPresets">
         <div class="sec-label">Built-In Animations (Tap to Activate)</div>
         <div id="presetGrid" class="preset-grid"></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 6px;">
-          <span class="sec-label" style="margin:0;">Saved on ESP32 (<span id="oledStorageTxt">--</span>)</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 5px;">
+          <span id="oledStorageTxt" class="sec-label" style="margin:0;">SAVED ON ESP32 (--)</span>
           <button id="btnOledRefresh" class="tool-chip" type="button">Refresh</button>
         </div>
+        <div class="stor-track"><div id="oledStorFill" class="stor-fill"></div></div>
         <div id="customSlotList" class="slot-list"></div>
       </div>
 
@@ -2921,6 +2945,7 @@
     $('modalOled').classList.remove('open');
     stopPxPlay();
     stopConvPlay();
+    if (typeof syncStudioPreviewLoop === 'function') syncStudioPreviewLoop();
   }
 
   // ---------- Event Wiring ----------
@@ -3129,7 +3154,156 @@
     { id: 8, name: 'Dashboard', sub: 'Battery & car HUD' }
   ];
 
-  const oledState = { mode: 'preset:0', chat: '', free: 0, total: 0, slots: [], uploading: false };
+  const oledState = { mode: 'preset:0', chat: '', free: 0, total: 0, slots: [], uploading: false, activeTab: 'presets' };
+
+  // ---------- IndexedDB Preview Cache & Background Queue ----------
+  const IDB_NAME = 'rc1_oled_preview_cache';
+  const IDB_STORE = 'anims';
+  let idbPromise = null;
+  const memPrevCache = new Map(); // slot -> { slot, fps, frameCount, frames: Uint8Array }
+  const slotThumbCanvases = new Map(); // slot -> HTMLCanvasElement
+  const prevQueue = [];
+  let prevFetchingSlot = null;
+  let prevFetchTimer = null;
+
+  function openPrevDb() {
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise(resolve => {
+      if (!window.indexedDB) { resolve(null); return; }
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE, { keyPath: 'slot' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (_) { resolve(null); }
+    });
+    return idbPromise;
+  }
+
+  async function idbGetPreview(slot) {
+    if (memPrevCache.has(slot)) return memPrevCache.get(slot);
+    const db = await openPrevDb();
+    if (!db) return null;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(slot);
+        req.onsuccess = () => {
+          const val = req.result;
+          if (val && val.frames) {
+            const norm = { slot, fps: val.fps || 8, frameCount: val.frameCount || 1, frames: new Uint8Array(val.frames) };
+            memPrevCache.set(slot, norm);
+            resolve(norm);
+          } else resolve(null);
+        };
+        req.onerror = () => resolve(null);
+      } catch (_) { resolve(null); }
+    });
+  }
+
+  async function idbPutPreview(slot, fps, frameCount, framesU8) {
+    const rec = { slot, fps: Math.max(1, Math.min(15, fps || 8)), frameCount, frames: new Uint8Array(framesU8) };
+    memPrevCache.set(slot, rec);
+    const db = await openPrevDb();
+    if (!db) return;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(rec);
+    } catch (_) {}
+  }
+
+  async function idbDeletePreview(slot) {
+    memPrevCache.delete(slot);
+    const db = await openPrevDb();
+    if (!db) return;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(slot);
+    } catch (_) {}
+  }
+
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function sampleUpTo16Frames(u8All) {
+    const total = Math.floor(u8All.length / 1024);
+    if (total <= 16) return { count: total, bytes: u8All };
+    const out = new Uint8Array(16 * 1024);
+    for (let i = 0; i < 16; i++) {
+      const srcIdx = Math.floor((i * total) / 16);
+      out.set(u8All.subarray(srcIdx * 1024, (srcIdx + 1) * 1024), i * 1024);
+    }
+    return { count: 16, bytes: out };
+  }
+
+  function queueMissingPreview(slot) {
+    if (memPrevCache.has(slot) || prevFetchingSlot === slot || prevQueue.includes(slot)) return;
+    prevQueue.push(slot);
+    pumpPreviewQueue();
+  }
+
+  async function pumpPreviewQueue() {
+    if (prevFetchingSlot || prevQueue.length === 0) return;
+    if (oledState.uploading) return;
+    const slot = prevQueue.shift();
+    if (memPrevCache.has(slot)) { pumpPreviewQueue(); return; }
+
+    prevFetchingSlot = slot;
+    if (currentScreen === 'online' && cfg.onlineUrl) {
+      try {
+        const url = `${cfg.onlineUrl}/oled/file?pin=${encodeURIComponent(cfg.onlinePin)}&slot=${encodeURIComponent(slot)}`;
+        const r = await fetch(url, { cache: 'no-store' });
+        if (r.ok) {
+          const d = await r.json();
+          if (d && d.ok && d.b64) {
+            const bytes = base64ToBytes(d.b64);
+            const cnt = d.frameCount || Math.floor(bytes.length / 1024);
+            if (cnt > 0) await idbPutPreview(slot, d.fps || 8, cnt, bytes);
+          }
+        }
+      } catch (_) {}
+      prevFetchingSlot = null;
+      pumpPreviewQueue();
+      return;
+    }
+
+    if (nativeBridge && nativeBridge.fetchOledPreview) {
+      clearTimeout(prevFetchTimer);
+      prevFetchTimer = setTimeout(() => {
+        if (prevFetchingSlot === slot) {
+          prevFetchingSlot = null;
+          pumpPreviewQueue();
+        }
+      }, 9500);
+      try { nativeBridge.fetchOledPreview(slot); } catch (_) {
+        clearTimeout(prevFetchTimer);
+        prevFetchingSlot = null;
+        pumpPreviewQueue();
+      }
+    } else {
+      prevFetchingSlot = null;
+    }
+  }
+
+  window.onOledPreviewData = async function (slotName, fps, frameCount, base64Frames) {
+    clearTimeout(prevFetchTimer);
+    try {
+      if (slotName && base64Frames) {
+        const bytes = base64ToBytes(base64Frames);
+        const cnt = frameCount || Math.floor(bytes.length / 1024);
+        if (cnt > 0) await idbPutPreview(slotName, fps || 8, cnt, bytes);
+      }
+    } catch (_) {}
+    if (prevFetchingSlot === slotName) prevFetchingSlot = null;
+    pumpPreviewQueue();
+  };
 
   function bytesToBase64(u8) {
     let bin = '';
@@ -3145,10 +3319,20 @@
       btn.classList.toggle('active', oledState.mode === ('preset:' + btn.dataset.pid));
     });
     $('chatActiveDot').classList.toggle('hidden', !oledState.chat);
+
     const totalKb = Math.round((oledState.total || 0) / 1024);
     const freeKb = Math.round((oledState.free || 0) / 1024);
-    $('oledStorageTxt').textContent = totalKb > 0 ? `${freeKb} / ${totalKb} KB free` : '--';
+    const usedKb = Math.max(0, totalKb - freeKb);
+    if (totalKb > 0) {
+      $('oledStorageTxt').textContent = `SAVED ON ESP32 (${usedKb} / ${totalKb} KB USED \u00B7 ${freeKb} KB FREE)`;
+      const pctUsed = Math.max(0, Math.min(100, (usedKb * 100) / totalKb));
+      $('oledStorFill').style.width = pctUsed.toFixed(1) + '%';
+    } else {
+      $('oledStorageTxt').textContent = 'SAVED ON ESP32 (--)';
+      $('oledStorFill').style.width = '0%';
+    }
 
+    slotThumbCanvases.clear();
     const listEl = $('customSlotList');
     listEl.innerHTML = '';
     if (!oledState.slots || oledState.slots.length === 0) {
@@ -3161,19 +3345,40 @@
     oledState.slots.forEach(s => {
       const row = document.createElement('div');
       row.className = 'slot-row' + (oledState.mode === ('custom:' + s.n) ? ' active' : '');
-      const info = document.createElement('span');
-      info.innerHTML = `<strong>${s.n}</strong> &middot; ${s.f} frames @ ${s.fps} FPS`;
+
+      const thumb = document.createElement('canvas');
+      thumb.className = 'slot-thumb';
+      thumb.width = 128;
+      thumb.height = 64;
+      slotThumbCanvases.set(s.n, thumb);
+
+      const meta = document.createElement('div');
+      meta.className = 'slot-meta';
+      const titleEl = document.createElement('strong');
+      titleEl.textContent = s.n;
+      const subEl = document.createElement('span');
+      subEl.textContent = `${s.f} frames @ ${s.fps} FPS`;
+      meta.appendChild(titleEl);
+      meta.appendChild(subEl);
+
       const btns = document.createElement('div');
-      btns.style.cssText = 'display:flex;gap:6px;';
+      btns.style.cssText = 'display:flex;gap:6px;flex-shrink:0;';
       const bPlay = document.createElement('button');
       bPlay.type = 'button'; bPlay.className = 'tool-chip active'; bPlay.textContent = 'Play';
       bPlay.onclick = () => sendOledCmd({ op: 'play_custom', slot: s.n });
       const bDel = document.createElement('button');
       bDel.type = 'button'; bDel.className = 'tool-chip'; bDel.style.color = '#fca5a5'; bDel.textContent = 'Delete';
-      bDel.onclick = () => sendOledCmd({ op: 'delete_custom', slot: s.n });
+      bDel.onclick = async () => {
+        await idbDeletePreview(s.n);
+        sendOledCmd({ op: 'delete_custom', slot: s.n });
+      };
       btns.appendChild(bPlay); btns.appendChild(bDel);
-      row.appendChild(info); row.appendChild(btns);
+      row.appendChild(thumb); row.appendChild(meta); row.appendChild(btns);
       listEl.appendChild(row);
+
+      idbGetPreview(s.n).then(cached => {
+        if (!cached) queueMissingPreview(s.n);
+      });
     });
   }
 
@@ -3256,6 +3461,9 @@
     oledState.uploading = true;
     window.onOledUploadProgress(2, `Preparing ${framesArr.length} frames...`);
 
+    const samp = sampleUpTo16Frames(total);
+    await idbPutPreview(cleanSlot, cleanFps, samp.count, samp.bytes);
+
     if (currentScreen === 'online' && cfg.onlineUrl) {
       const upUrl = `${cfg.onlineUrl}/oled/upload?pin=${encodeURIComponent(cfg.onlinePin)}`;
       const hdrs = { 'Content-Type': 'application/json', 'X-RC-Pin': cfg.onlinePin };
@@ -3300,17 +3508,213 @@
     }
   }
 
-  // Build Preset Grid
+  // Build Preset Grid with Live 128x64 OLED Canvases
   const presetGrid = $('presetGrid');
+  const presetCanvases = new Map();
   OLED_PRESETS.forEach(p => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'preset-btn' + (p.id === 0 ? ' active' : '');
     b.dataset.pid = String(p.id);
-    b.innerHTML = `<strong>${p.id}. ${p.name}</strong><span>${p.sub}</span>`;
+    const cv = document.createElement('canvas');
+    cv.className = 'oled-thumb';
+    cv.width = 128;
+    cv.height = 64;
+    const lbl = document.createElement('strong');
+    lbl.textContent = `${p.id}. ${p.name}`;
+    b.appendChild(cv);
+    b.appendChild(lbl);
     b.onclick = () => { tick(12); sendOledCmd({ op: 'preset', id: p.id }); };
     presetGrid.appendChild(b);
+    presetCanvases.set(p.id, cv);
   });
+
+  // Single shared ~15 FPS requestAnimationFrame loop (active ONLY when Studio modal + Presets tab are open)
+  let studioRafId = null;
+  let lastStudioDrawMs = 0;
+  const starPool = Array.from({ length: 20 }, (_, i) => ({
+    x: ((i * 37) % 120) - 60,
+    y: ((i * 53) % 60) - 30,
+    z: 4 + (i * 5) % 40
+  }));
+  const matCols = [4, 20, 38, 12, 52, 8, 28, 44, 16, 60, 32, 0, 48, 24, 10, 40];
+
+  function roundRectPath(c, x, y, w, h, r) {
+    c.beginPath();
+    if (typeof c.roundRect === 'function') {
+      c.roundRect(x, y, w, h, r);
+    } else {
+      c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+      c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+      c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
+    }
+    c.closePath();
+  }
+
+  function drawPresetPreview(id, cv, now) {
+    const c = cv.getContext('2d');
+    const FG = '#38bdf8';
+    const BG = '#05070a';
+    c.fillStyle = BG;
+    c.fillRect(0, 0, 128, 64);
+    c.fillStyle = FG;
+    c.strokeStyle = FG;
+
+    switch (id) {
+      case 0: { // Reactive Eyes
+        const blink = (now % 3600) > 3460;
+        const slot = Math.floor(now / 2200) % 4;
+        const lookX = slot === 1 ? -5 : (slot === 3 ? 5 : 0);
+        for (let s = -1; s <= 1; s += 2) {
+          const ex = 64 + s * 28 - 13 + lookX;
+          if (blink) {
+            roundRectPath(c, ex, 30, 26, 4, 2); c.fill();
+          } else {
+            roundRectPath(c, ex, 18, 26, 28, 7); c.fill();
+            c.fillStyle = BG;
+            c.beginPath(); c.arc(ex + 13 + lookX * 0.5, 32, 4, 0, Math.PI * 2); c.fill();
+            c.fillStyle = FG;
+          }
+        }
+        break;
+      }
+      case 1: { // Happy / Wink
+        const wink = (now % 3200) > 2800;
+        c.lineWidth = 4;
+        c.beginPath(); c.arc(36, 36, 13, Math.PI, 0); c.stroke();
+        if (wink) {
+          roundRectPath(c, 78, 30, 28, 5, 2); c.fill();
+        } else {
+          c.beginPath(); c.arc(92, 36, 13, Math.PI, 0); c.stroke();
+        }
+        c.lineWidth = 3;
+        c.beginPath(); c.arc(64, 40, 10, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+        break;
+      }
+      case 2: { // Angry / Turbo
+        const p = (Math.floor(now / 120) % 3) * 2;
+        roundRectPath(c, 22, 22, 30, 22, 5); c.fill();
+        roundRectPath(c, 76, 22, 30, 22, 5); c.fill();
+        c.fillStyle = BG;
+        c.beginPath(); c.moveTo(18, 16); c.lineTo(56, 28); c.lineTo(56, 16); c.fill();
+        c.beginPath(); c.moveTo(110, 16); c.lineTo(72, 28); c.lineTo(72, 16); c.fill();
+        c.beginPath(); c.arc(38, 35, 4, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(90, 35, 4, 0, Math.PI * 2); c.fill();
+        c.fillStyle = FG;
+        c.fillRect(8, 53, 16 + p, 2);
+        c.fillRect(104 - p, 53, 16 + p, 2);
+        break;
+      }
+      case 3: { // Heart Pulse
+        const r = (Math.floor(now / 180) % 4 === 0) ? 17 : 13;
+        c.beginPath(); c.arc(64 - r / 2, 32 - r / 3, r / 2, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(64 + r / 2, 32 - r / 3, r / 2, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.moveTo(64 - r, 32 - r / 5); c.lineTo(64 + r, 32 - r / 5); c.lineTo(64, 32 + r); c.fill();
+        if (Math.floor(now / 300) % 2 === 0) {
+          c.fillRect(20, 15, 5, 2); c.fillRect(22, 13, 2, 6);
+          c.fillRect(102, 47, 5, 2); c.fillRect(104, 45, 2, 6);
+        }
+        break;
+      }
+      case 4: { // Sleepy Zzz
+        roundRectPath(c, 24, 34, 26, 4, 2); c.fill();
+        roundRectPath(c, 78, 34, 26, 4, 2); c.fill();
+        const zOff = Math.floor(now / 160) % 14;
+        c.font = 'bold 10px monospace'; c.fillText('z', 96, 28 - zOff * 0.5);
+        c.font = 'bold 15px monospace'; c.fillText('Z', 106, 22 - zOff);
+        break;
+      }
+      case 5: { // Matrix Rain
+        for (let i = 0; i < 16; i++) {
+          matCols[i] = (matCols[i] + 3 + (i % 3)) % 76;
+          const x = i * 8 + 2, y = matCols[i] - 12;
+          for (let t = 0; t < 5; t++) {
+            const py = y - t * 4;
+            if (py >= 0 && py < 62) c.fillRect(x, py, 3, 2);
+          }
+        }
+        break;
+      }
+      case 6: { // Starfield Warp
+        for (let i = 0; i < starPool.length; i++) {
+          const st = starPool[i];
+          st.z -= 2;
+          if (st.z <= 1) {
+            st.x = ((Math.floor(now) + i * 29) % 110) - 55;
+            st.y = ((Math.floor(now) + i * 17) % 54) - 27;
+            st.z = 42;
+          }
+          const px = 64 + (st.x * 32) / st.z;
+          const py = 32 + (st.y * 32) / st.z;
+          if (px >= 0 && px < 128 && py >= 0 && py < 64) {
+            const sz = st.z < 16 ? 2 : 1;
+            c.fillRect(px, py, sz, sz);
+          }
+        }
+        break;
+      }
+      case 7: { // Equalizer Bars
+        for (let i = 0; i < 12; i++) {
+          const w = 0.5 + 0.5 * Math.sin(now * 0.01 + i * 0.7);
+          const h = Math.min(54, Math.max(6, Math.round(6 + w * 42)));
+          c.fillRect(5 + i * 10, 60 - h, 7, h);
+        }
+        break;
+      }
+      case 8:
+      default: { // Live Dashboard
+        c.lineWidth = 1.5;
+        roundRectPath(c, 1, 1, 126, 62, 4); c.stroke();
+        c.font = 'bold 9px monospace';
+        c.fillText('LINK', 6, 13);
+        const batTxt = $('batTxt').textContent || '--';
+        c.fillText('BAT:' + batTxt, 56, 13);
+        c.fillRect(1, 17, 126, 1);
+        const barW = Math.round(45 + 35 * Math.sin(now * 0.004));
+        c.fillText('SPD', 6, 32);
+        c.strokeRect(30, 24, 90, 9);
+        c.fillRect(32, 26, barW, 5);
+        c.fillText('LGT:' + ($('lblLights').textContent || 'OFF'), 6, 52);
+        break;
+      }
+    }
+  }
+
+  function studioPreviewFrame(ts) {
+    if (!shouldRunStudioPreviews()) {
+      studioRafId = null;
+      return;
+    }
+    if (ts - lastStudioDrawMs >= 66) { // ~15 FPS cap
+      lastStudioDrawMs = ts;
+      presetCanvases.forEach((cv, pid) => drawPresetPreview(pid, cv, ts));
+      slotThumbCanvases.forEach((cv, slot) => {
+        const cached = memPrevCache.get(slot);
+        if (cached && cached.frameCount > 0 && cached.frames.length >= 1024) {
+          const idx = Math.floor((ts * cached.fps) / 1000) % cached.frameCount;
+          drawMonoFrame(cv, cached.frames.subarray(idx * 1024, (idx + 1) * 1024));
+        }
+      });
+    }
+    studioRafId = requestAnimationFrame(studioPreviewFrame);
+  }
+
+  function shouldRunStudioPreviews() {
+    return $('modalOled').classList.contains('open') && oledState.activeTab === 'presets';
+  }
+
+  function syncStudioPreviewLoop() {
+    if (shouldRunStudioPreviews()) {
+      if (studioRafId === null) {
+        lastStudioDrawMs = 0;
+        studioRafId = requestAnimationFrame(studioPreviewFrame);
+      }
+    } else if (studioRafId !== null) {
+      cancelAnimationFrame(studioRafId);
+      studioRafId = null;
+    }
+  }
 
   // Floating Chat Bar
   $('btnOpenChat').addEventListener('click', () => {
@@ -3355,6 +3759,7 @@
     $('modalOled').classList.add('open');
     renderPxCanvas();
     refreshOledList();
+    syncStudioPreviewLoop();
   });
   $('btnCloseOled').addEventListener('click', closeModals);
   $('modalOled').addEventListener('click', e => { if (e.target === $('modalOled')) closeModals(); });
@@ -3363,12 +3768,14 @@
   document.querySelectorAll('.oled-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       const t = btn.dataset.tab;
+      oledState.activeTab = t;
       document.querySelectorAll('.oled-tab').forEach(b => b.classList.toggle('active', b === btn));
       $('tabOledPresets').classList.toggle('hidden', t !== 'presets');
       $('tabOledDraw').classList.toggle('hidden', t !== 'draw');
       $('tabOledConv').classList.toggle('hidden', t !== 'conv');
       if (t !== 'draw') stopPxPlay();
       if (t !== 'conv') stopConvPlay();
+      syncStudioPreviewLoop();
     });
   });
 

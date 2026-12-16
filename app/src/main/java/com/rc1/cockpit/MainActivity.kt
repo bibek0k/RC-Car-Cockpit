@@ -282,6 +282,12 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         evalJsSafe("window.onOledUploadProgress && window.onOledUploadProgress($pct,$safeMsg);")
     }
 
+    override fun onOledPreviewData(slotName: String, fps: Int, frameCount: Int, base64Frames: String) {
+        val safeSlot = JSONObject.quote(slotName)
+        val safeB64 = JSONObject.quote(base64Frames)
+        evalJsSafe("window.onOledPreviewData && window.onOledPreviewData($safeSlot,$fps,$frameCount,$safeB64);")
+    }
+
     override fun onToast(message: String) {
         val safeMsg = JSONObject.quote(message)
         evalJsSafe("window.showToast && window.showToast($safeMsg);")
@@ -412,6 +418,11 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         @JavascriptInterface
         fun uploadOledAnimation(slotName: String, fps: Int, base64Frames: String) {
             carController.uploadOledAnimation(slotName, fps, base64Frames)
+        }
+
+        @JavascriptInterface
+        fun fetchOledPreview(slotName: String) {
+            carController.fetchOledPreview(slotName)
         }
 
         @JavascriptInterface

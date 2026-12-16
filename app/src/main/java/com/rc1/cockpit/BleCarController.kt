@@ -22,6 +22,7 @@ import android.os.Looper
 import android.os.ParcelUuid
 import android.util.Base64
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
@@ -45,6 +46,7 @@ class BleCarController(
         fun onWifiStatus(json: String)
         fun onOledStatus(json: String)
         fun onOledUploadProgress(pct: Int, msg: String)
+        fun onOledPreviewData(slotName: String, fps: Int, frameCount: Int, base64Frames: String)
         fun onToast(message: String)
     }
 
@@ -93,6 +95,16 @@ class BleCarController(
     @Volatile private var oledWriteLatch: CountDownLatch? = null
     @Volatile private var oledWriteOk: Boolean = false
 
+    private val prevLock = Any()
+    private var prevActiveSlot: String = ""
+    private var prevFps: Int = 8
+    private var prevSamples: Int = 0
+    private val prevParts = HashMap<Pair<Int, Int>, ByteArray>()
+    private val prevPartCounts = HashMap<Int, Int>()
+    private val prevFrames = HashMap<Int, ByteArray>()
+    @Volatile private var prevLatch: CountDownLatch? = null
+    @Volatile private var prevSuccess: Boolean = false
+
     private val servicesDiscoveryStarted = AtomicBoolean(false)
     private val bleWriting = AtomicBoolean(false)
     private val packetLock = Any()
@@ -137,6 +149,13 @@ class BleCarController(
     private fun notifyOledProgress(pct: Int, msg: String) {
         try {
             listener.onOledUploadProgress(pct, msg)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun notifyOledPreviewData(slotName: String, fps: Int, frameCount: Int, base64Frames: String) {
+        try {
+            listener.onOledPreviewData(slotName, fps, frameCount, base64Frames)
         } catch (_: Throwable) {
         }
     }
@@ -407,9 +426,72 @@ class BleCarController(
 
     private fun handleCharacteristicNotify(characteristic: BluetoothGattCharacteristic, data: ByteArray) {
         if (characteristic.uuid == OLED_CMD_CHAR_UUID) {
-            notifyOledStatus(String(data, Charsets.UTF_8))
+            val text = String(data, Charsets.UTF_8)
+            if (text.contains("\"prev_")) {
+                handleBlePreviewPacket(text)
+            } else {
+                notifyOledStatus(text)
+            }
         } else if (characteristic.uuid == TEL_CHAR_UUID) {
             handleTelemetryBytes(data)
+        }
+    }
+
+    private fun handleBlePreviewPacket(jsonText: String) {
+        try {
+            val obj = JSONObject(jsonText)
+            val op = obj.optString("op", "")
+            val slot = obj.optString("slot", "")
+            synchronized(prevLock) {
+                if (prevActiveSlot.isEmpty() || (slot.isNotEmpty() && slot != prevActiveSlot)) return
+                when (op) {
+                    "prev_begin" -> {
+                        prevFps = obj.optInt("fps", 8).coerceIn(1, 15)
+                        prevSamples = obj.optInt("samples", 0)
+                        prevParts.clear()
+                        prevPartCounts.clear()
+                        prevFrames.clear()
+                    }
+                    "prev_chunk" -> {
+                        val idx = obj.optInt("i", -1)
+                        val sub = obj.optInt("sub", 0)
+                        val n = obj.optInt("n", 1)
+                        val b64 = obj.optString("b64", "")
+                        if (idx >= 0 && b64.isNotEmpty()) {
+                            val raw = Base64.decode(b64, Base64.DEFAULT)
+                            if (n <= 1) {
+                                prevFrames[idx] = raw
+                            } else {
+                                prevParts[Pair(idx, sub)] = raw
+                                prevPartCounts[idx] = n
+                                var allOk = true
+                                for (s in 0 until n) {
+                                    if (!prevParts.containsKey(Pair(idx, s))) {
+                                        allOk = false
+                                        break
+                                    }
+                                }
+                                if (allOk) {
+                                    val out = ByteArrayOutputStream(1024)
+                                    for (s in 0 until n) {
+                                        out.write(prevParts[Pair(idx, s)]!!)
+                                    }
+                                    prevFrames[idx] = out.toByteArray()
+                                }
+                            }
+                        }
+                    }
+                    "prev_end" -> {
+                        prevSuccess = true
+                        prevLatch?.countDown()
+                    }
+                    "prev_err" -> {
+                        prevSuccess = false
+                        prevLatch?.countDown()
+                    }
+                }
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -1021,6 +1103,108 @@ class BleCarController(
                 notifyOledProgress(100, "Saved & playing '$cleanSlot'")
             } else {
                 notifyOledProgress(-1, "Wi-Fi commit failed")
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun fetchOledPreview(slotName: String) {
+        val cleanSlot = slotName.replace(Regex("[^A-Za-z0-9_-]"), "").take(15)
+        if (cleanSlot.isBlank()) return
+        uploadExecutor.execute {
+            if (transport == Transport.BLE && gatt != null && oledCmdChar != null) {
+                val cmdCh = oledCmdChar!!
+                val latch = CountDownLatch(1)
+                synchronized(prevLock) {
+                    prevActiveSlot = cleanSlot
+                    prevFps = 8
+                    prevSamples = 0
+                    prevParts.clear()
+                    prevPartCounts.clear()
+                    prevFrames.clear()
+                    prevSuccess = false
+                    prevLatch = latch
+                }
+                val req = JSONObject().apply {
+                    put("op", "get_preview")
+                    put("slot", cleanSlot)
+                }.toString()
+                if (!writeBleCharacteristicSync(cmdCh, req.toByteArray(Charsets.UTF_8), 2500L)) {
+                    synchronized(prevLock) { prevActiveSlot = ""; prevLatch = null }
+                    return@execute
+                }
+                try {
+                    latch.await(9000L, TimeUnit.MILLISECONDS)
+                } catch (_: Throwable) {
+                }
+                var outB64 = ""
+                var outFps = 8
+                var outCount = 0
+                synchronized(prevLock) {
+                    prevLatch = null
+                    prevActiveSlot = ""
+                    if (prevSuccess && prevSamples > 0 && prevFrames.size >= prevSamples) {
+                        val bos = ByteArrayOutputStream(prevSamples * 1024)
+                        var valid = true
+                        for (i in 0 until prevSamples) {
+                            val fr = prevFrames[i]
+                            if (fr == null || fr.size != 1024) {
+                                valid = false
+                                break
+                            }
+                            bos.write(fr)
+                        }
+                        if (valid) {
+                            outFps = prevFps
+                            outCount = prevSamples
+                            outB64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                        }
+                    }
+                }
+                if (outCount > 0 && outB64.isNotEmpty()) {
+                    notifyOledPreviewData(cleanSlot, outFps, outCount, outB64)
+                }
+                return@execute
+            }
+
+            // Wi-Fi Direct HTTP raw .rcanim download
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("$WIFI_CAR_BASE/oled/file?slot=${java.net.URLEncoder.encode(cleanSlot, "UTF-8")}")
+                conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
+                conn.connectTimeout = 2000
+                conn.readTimeout = 5000
+                conn.requestMethod = "GET"
+                if (conn.responseCode != 200) return@execute
+                val rawAll = conn.inputStream.use { inp ->
+                    val bos = ByteArrayOutputStream()
+                    val buf = ByteArray(2048)
+                    while (true) {
+                        val n = inp.read(buf)
+                        if (n <= 0) break
+                        bos.write(buf, 0, n)
+                    }
+                    bos.toByteArray()
+                }
+                if (rawAll.size < 23 + 1024) return@execute
+                if (rawAll[0] != 'R'.code.toByte() || rawAll[1] != 'C'.code.toByte() ||
+                    rawAll[2] != 'A'.code.toByte() || rawAll[3] != 'N'.code.toByte()
+                ) return@execute
+                val fps = (rawAll[4].toInt() and 0xFF).coerceIn(1, 15)
+                val totalFrames = (rawAll[5].toInt() and 0xFF) or ((rawAll[6].toInt() and 0xFF) shl 8)
+                if (totalFrames <= 0 || rawAll.size < 23 + totalFrames * 1024) return@execute
+
+                val samples = minOf(totalFrames, 16)
+                val bos = ByteArrayOutputStream(samples * 1024)
+                for (i in 0 until samples) {
+                    val srcIdx = if (samples <= 1) 0 else (i * totalFrames) / samples
+                    bos.write(rawAll, 23 + srcIdx * 1024, 1024)
+                }
+                val b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                notifyOledPreviewData(cleanSlot, fps, samples, b64)
+            } catch (_: Throwable) {
+            } finally {
+                try { conn?.disconnect() } catch (_: Throwable) {}
             }
         }
     }
