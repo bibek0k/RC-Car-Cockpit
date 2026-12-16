@@ -4,7 +4,9 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -15,6 +17,8 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -42,6 +46,25 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
     @Volatile private var activityDestroyed = false
     private lateinit var cameraService: CameraStreamService
     private lateinit var carController: BleCarController
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = filePathCallback
+        filePathCallback = null
+        if (cb == null) return@registerForActivityResult
+        val uris = if (result.resultCode == RESULT_OK) {
+            WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+                ?: result.data?.data?.let { arrayOf(it) }
+        } else {
+            null
+        }
+        try {
+            cb.onReceiveValue(uris)
+        } catch (_: Throwable) {
+        }
+    }
 
     private val permLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -54,6 +77,8 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
 
         installCrashHandler()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        @Suppress("DEPRECATION")
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
         applyImmersiveMode()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -128,6 +153,7 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         }
         val wv = WebView(this)
         wv.setBackgroundColor(0xFF090A0D.toInt())
+        wv.isFocusableInTouchMode = true
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -137,6 +163,29 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
             loadWithOverviewMode = true
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+        wv.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                this@MainActivity.filePathCallback?.onReceiveValue(null)
+                this@MainActivity.filePathCallback = filePathCallback
+                return try {
+                    val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "image/gif", "image/*"))
+                    }
+                    fileChooserLauncher.launch(intent)
+                    true
+                } catch (_: Throwable) {
+                    this@MainActivity.filePathCallback = null
+                    filePathCallback?.onReceiveValue(null)
+                    false
+                }
+            }
         }
         wv.webViewClient = object : WebViewClient() {
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -213,13 +262,24 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         evalJsSafe("window.onNativeTransport && window.onNativeTransport($connected,$safeMode,$safeLabel);")
     }
 
-    override fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean) {
-        evalJsSafe("window.onNativeTelemetry && window.onNativeTelemetry($leftPct,$rightPct,$smokeOn);")
+    override fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean, batPct: Int, batV: Float) {
+        val vFmt = String.format(java.util.Locale.US, "%.2f", batV)
+        evalJsSafe("window.onNativeTelemetry && window.onNativeTelemetry($leftPct,$rightPct,$smokeOn,$batPct,$vFmt);")
     }
 
     override fun onWifiStatus(json: String) {
         val safeJson = JSONObject.quote(json)
         evalJsSafe("window.onNativeWifiStatus && window.onNativeWifiStatus($safeJson);")
+    }
+
+    override fun onOledStatus(json: String) {
+        val safeJson = JSONObject.quote(json)
+        evalJsSafe("window.onNativeOledStatus && window.onNativeOledStatus($safeJson);")
+    }
+
+    override fun onOledUploadProgress(pct: Int, msg: String) {
+        val safeMsg = JSONObject.quote(msg)
+        evalJsSafe("window.onOledUploadProgress && window.onOledUploadProgress($pct,$safeMsg);")
     }
 
     override fun onToast(message: String) {
@@ -337,6 +397,21 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         @JavascriptInterface
         fun readWifiStatus() {
             carController.readWifiStatus()
+        }
+
+        @JavascriptInterface
+        fun sendOledCommand(jsonStr: String) {
+            carController.sendOledCommand(jsonStr)
+        }
+
+        @JavascriptInterface
+        fun listOledAnims() {
+            carController.listOledAnims()
+        }
+
+        @JavascriptInterface
+        fun uploadOledAnimation(slotName: String, fps: Int, base64Frames: String) {
+            carController.uploadOledAnimation(slotName, fps, base64Frames)
         }
 
         @JavascriptInterface

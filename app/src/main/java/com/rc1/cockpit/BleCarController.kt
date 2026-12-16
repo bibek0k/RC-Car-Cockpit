@@ -20,13 +20,16 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.util.Base64
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
@@ -38,8 +41,10 @@ class BleCarController(
 
     interface Listener {
         fun onTransportChanged(connected: Boolean, mode: String, label: String)
-        fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean)
+        fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean, batPct: Int, batV: Float)
         fun onWifiStatus(json: String)
+        fun onOledStatus(json: String)
+        fun onOledUploadProgress(pct: Int, msg: String)
         fun onToast(message: String)
     }
 
@@ -51,6 +56,8 @@ class BleCarController(
         val CMD_CHAR_UUID: UUID = UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26a8")
         val TEL_CHAR_UUID: UUID = UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26a9")
         val CFG_CHAR_UUID: UUID = UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26aa")
+        val OLED_CMD_CHAR_UUID: UUID = UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26ab")
+        val OLED_DATA_CHAR_UUID: UUID = UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26ac")
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
         private const val SCAN_TIMEOUT_MS = 8000L
@@ -61,6 +68,7 @@ class BleCarController(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val httpExecutor = Executors.newSingleThreadExecutor()
+    private val uploadExecutor = Executors.newSingleThreadExecutor()
 
     private val bluetoothManager =
         context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -78,6 +86,12 @@ class BleCarController(
     private var cmdChar: BluetoothGattCharacteristic? = null
     private var telChar: BluetoothGattCharacteristic? = null
     private var cfgChar: BluetoothGattCharacteristic? = null
+    private var oledCmdChar: BluetoothGattCharacteristic? = null
+    private var oledDataChar: BluetoothGattCharacteristic? = null
+    @Volatile private var pendingSecondCccd: BluetoothGattCharacteristic? = null
+    @Volatile private var negotiatedMtu: Int = 23
+    @Volatile private var oledWriteLatch: CountDownLatch? = null
+    @Volatile private var oledWriteOk: Boolean = false
 
     private val servicesDiscoveryStarted = AtomicBoolean(false)
     private val bleWriting = AtomicBoolean(false)
@@ -99,9 +113,9 @@ class BleCarController(
         }
     }
 
-    private fun notifyTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean) {
+    private fun notifyTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean, batPct: Int = 0, batV: Float = 0f) {
         try {
-            listener.onTelemetry(leftPct, rightPct, smokeOn)
+            listener.onTelemetry(leftPct, rightPct, smokeOn, batPct, batV)
         } catch (_: Throwable) {
         }
     }
@@ -109,6 +123,20 @@ class BleCarController(
     private fun notifyWifiStatus(json: String) {
         try {
             listener.onWifiStatus(json)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun notifyOledStatus(json: String) {
+        try {
+            listener.onOledStatus(json)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun notifyOledProgress(pct: Int, msg: String) {
+        try {
+            listener.onOledUploadProgress(pct, msg)
         } catch (_: Throwable) {
         }
     }
@@ -183,7 +211,7 @@ class BleCarController(
                     try {
                         g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                         val mtuOk = try {
-                            g.requestMtu(256)
+                            g.requestMtu(512)
                         } catch (_: Throwable) {
                             false
                         }
@@ -202,6 +230,11 @@ class BleCarController(
                     cmdChar = null
                     telChar = null
                     cfgChar = null
+                    oledCmdChar = null
+                    oledDataChar = null
+                    pendingSecondCccd = null
+                    negotiatedMtu = 23
+                    oledWriteLatch?.countDown()
                     try {
                         g.close()
                     } catch (_: Throwable) {
@@ -221,6 +254,9 @@ class BleCarController(
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS && mtu >= 23) {
+                negotiatedMtu = mtu
+            }
             mainHandler.removeCallbacks(mtuFallbackRunnable)
             triggerDiscoverServices(g)
         }
@@ -249,23 +285,11 @@ class BleCarController(
                 cmdChar = cChar
                 telChar = tChar
                 cfgChar = svc.getCharacteristic(CFG_CHAR_UUID)
+                oledCmdChar = svc.getCharacteristic(OLED_CMD_CHAR_UUID)
+                oledDataChar = svc.getCharacteristic(OLED_DATA_CHAR_UUID)
+                pendingSecondCccd = oledCmdChar
 
-                try {
-                    g.setCharacteristicNotification(tChar, true)
-                    val cccd = tChar.getDescriptor(CCCD_UUID)
-                    if (cccd != null) {
-                        val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            g.writeDescriptor(cccd, enable)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            cccd.value = enable
-                            @Suppress("DEPRECATION")
-                            g.writeDescriptor(cccd)
-                        }
-                    }
-                } catch (_: Throwable) {
-                }
+                enableNotifications(g, tChar)
 
                 transport = Transport.BLE
                 notifyTransport(true, "ble", "BLE ON")
@@ -275,11 +299,28 @@ class BleCarController(
             }
         }
 
+        override fun onDescriptorWrite(
+            g: BluetoothGatt,
+            descriptor: BluetoothGattDescriptor,
+            status: Int
+        ) {
+            val next = pendingSecondCccd
+            if (next != null && descriptor.characteristic.uuid == TEL_CHAR_UUID) {
+                pendingSecondCccd = null
+                enableNotifications(g, next)
+            }
+        }
+
         override fun onCharacteristicWrite(
             g: BluetoothGatt,
             characteristic: BluetoothGattCharacteristic,
             status: Int
         ) {
+            if (characteristic.uuid == OLED_CMD_CHAR_UUID || characteristic.uuid == OLED_DATA_CHAR_UUID) {
+                oledWriteOk = (status == BluetoothGatt.GATT_SUCCESS)
+                oledWriteLatch?.countDown()
+                return
+            }
             if (characteristic.uuid == CFG_CHAR_UUID) {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     notifyToast("Home Wi-Fi saved via BLE — ESP32 connecting...")
@@ -333,7 +374,7 @@ class BleCarController(
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 @Suppress("DEPRECATION")
                 val data = characteristic.value ?: return
-                handleTelemetryBytes(data)
+                handleCharacteristicNotify(characteristic, data)
             }
         }
 
@@ -342,7 +383,33 @@ class BleCarController(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray
         ) {
-            handleTelemetryBytes(value)
+            handleCharacteristicNotify(characteristic, value)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun enableNotifications(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
+        try {
+            g.setCharacteristicNotification(ch, true)
+            val cccd = ch.getDescriptor(CCCD_UUID) ?: return
+            val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                g.writeDescriptor(cccd, enable)
+            } else {
+                @Suppress("DEPRECATION")
+                cccd.value = enable
+                @Suppress("DEPRECATION")
+                g.writeDescriptor(cccd)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun handleCharacteristicNotify(characteristic: BluetoothGattCharacteristic, data: ByteArray) {
+        if (characteristic.uuid == OLED_CMD_CHAR_UUID) {
+            notifyOledStatus(String(data, Charsets.UTF_8))
+        } else if (characteristic.uuid == TEL_CHAR_UUID) {
+            handleTelemetryBytes(data)
         }
     }
 
@@ -350,6 +417,9 @@ class BleCarController(
         if (characteristic.uuid == CFG_CHAR_UUID) {
             val text = String(data, Charsets.UTF_8)
             notifyWifiStatus(text)
+        } else if (characteristic.uuid == OLED_CMD_CHAR_UUID) {
+            val text = String(data, Charsets.UTF_8)
+            notifyOledStatus(text)
         }
     }
 
@@ -358,7 +428,14 @@ class BleCarController(
         val leftPct = data[0].toInt()
         val rightPct = data[1].toInt()
         val smokeOn = (data[2].toInt() and 0xFF) == 1
-        notifyTelemetry(leftPct, rightPct, smokeOn)
+        var batPct = 0
+        var batV = 0f
+        if (data.size >= 6) {
+            batPct = data[3].toInt() and 0xFF
+            val batMv = (data[4].toInt() and 0xFF) or ((data[5].toInt() and 0xFF) shl 8)
+            batV = batMv / 1000.0f
+        }
+        notifyTelemetry(leftPct, rightPct, smokeOn, batPct, batV)
     }
 
     @SuppressLint("MissingPermission")
@@ -440,6 +517,11 @@ class BleCarController(
         cmdChar = null
         telChar = null
         cfgChar = null
+        oledCmdChar = null
+        oledDataChar = null
+        pendingSecondCccd = null
+        negotiatedMtu = 23
+        oledWriteLatch?.countDown()
         if (g != null) {
             try {
                 g.disconnect()
@@ -712,8 +794,234 @@ class BleCarController(
             val l = obj.optInt("l", 0).coerceIn(-100, 100)
             val r = obj.optInt("r", 0).coerceIn(-100, 100)
             val s = obj.optInt("smoke", 0) == 1 || obj.optBoolean("smoke", false)
-            notifyTelemetry(l, r, s)
+            val bp = obj.optInt("bat_pct", 0).coerceIn(0, 100)
+            val bv = obj.optDouble("bat_v", 0.0).toFloat()
+            notifyTelemetry(l, r, s, bp, bv)
         } catch (_: Throwable) {
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun writeBleCharacteristicSync(ch: BluetoothGattCharacteristic, data: ByteArray, timeoutMs: Long = 2000L): Boolean {
+        val g = gatt ?: return false
+        val latch = CountDownLatch(1)
+        oledWriteOk = false
+        oledWriteLatch = latch
+        val started = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                g.writeCharacteristic(ch, data, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == 0
+            } else {
+                @Suppress("DEPRECATION")
+                ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                @Suppress("DEPRECATION")
+                ch.value = data
+                @Suppress("DEPRECATION")
+                g.writeCharacteristic(ch)
+            }
+        } catch (_: Throwable) {
+            false
+        }
+        if (!started) {
+            oledWriteLatch = null
+            return false
+        }
+        return try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS) && oledWriteOk
+        } catch (_: Throwable) {
+            false
+        } finally {
+            oledWriteLatch = null
+        }
+    }
+
+    private fun postHttpJson(path: String, jsonBody: String, timeoutMs: Int = 2500): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("$WIFI_CAR_BASE$path")
+            conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode == 200) {
+                BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+            } else null
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Throwable) {}
+        }
+    }
+
+    private fun getHttpString(path: String, timeoutMs: Int = 2000): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("$WIFI_CAR_BASE$path")
+            conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
+            conn.requestMethod = "GET"
+            if (conn.responseCode == 200) {
+                BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+            } else null
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Throwable) {}
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun sendOledCommand(jsonStr: String) {
+        uploadExecutor.execute {
+            if (transport == Transport.BLE && gatt != null && oledCmdChar != null) {
+                val ok = writeBleCharacteristicSync(oledCmdChar!!, jsonStr.toByteArray(Charsets.UTF_8))
+                if (ok) {
+                    try {
+                        mainHandler.postDelayed({
+                            try {
+                                val g = gatt
+                                val c = oledCmdChar
+                                if (transport == Transport.BLE && g != null && c != null) g.readCharacteristic(c)
+                            } catch (_: Throwable) {}
+                        }, 120L)
+                    } catch (_: Throwable) {}
+                } else {
+                    notifyToast("BLE OLED command failed")
+                }
+                return@execute
+            }
+            val resp = postHttpJson("/oled/cmd", jsonStr)
+            if (resp != null) {
+                notifyOledStatus(resp)
+            } else {
+                notifyToast("Connect RC-1-CAR BLE or RC-Car-ESP32 Wi-Fi first")
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun listOledAnims() {
+        uploadExecutor.execute {
+            if (transport == Transport.BLE && gatt != null && oledCmdChar != null) {
+                writeBleCharacteristicSync(oledCmdChar!!, "{\"op\":\"list\"}".toByteArray(Charsets.UTF_8))
+                try {
+                    mainHandler.postDelayed({
+                        try {
+                            val g = gatt
+                            val c = oledCmdChar
+                            if (transport == Transport.BLE && g != null && c != null) g.readCharacteristic(c)
+                        } catch (_: Throwable) {}
+                    }, 150L)
+                } catch (_: Throwable) {}
+                return@execute
+            }
+            val resp = getHttpString("/oled/list")
+            if (resp != null) {
+                notifyOledStatus(resp)
+            }
+        }
+    }
+
+    fun uploadOledAnimation(slotName: String, fps: Int, base64Frames: String) {
+        uploadExecutor.execute {
+            val raw = try {
+                Base64.decode(base64Frames, Base64.DEFAULT)
+            } catch (_: Throwable) {
+                notifyOledProgress(-1, "Invalid frame data")
+                return@execute
+            }
+            if (raw.isEmpty() || raw.size % 1024 != 0) {
+                notifyOledProgress(-1, "Bad bitmap frame size")
+                return@execute
+            }
+            val frames = raw.size / 1024
+            val cleanFps = fps.coerceIn(1, 15)
+            val cleanSlot = slotName.replace(Regex("[^A-Za-z0-9_-]"), "").take(15).ifBlank { "anim1" }
+            notifyOledProgress(1, "Preparing $frames frames...")
+
+            if (transport == Transport.BLE && gatt != null && oledCmdChar != null && oledDataChar != null) {
+                val cmdCh = oledCmdChar!!
+                val dataCh = oledDataChar!!
+                val beginJson = JSONObject().apply {
+                    put("op", "begin")
+                    put("slot", cleanSlot)
+                    put("fps", cleanFps)
+                    put("frames", frames)
+                }.toString()
+                if (!writeBleCharacteristicSync(cmdCh, beginJson.toByteArray(Charsets.UTF_8), 3000L)) {
+                    notifyOledProgress(-1, "BLE begin failed")
+                    return@execute
+                }
+                Thread.sleep(50L)
+                val maxChunk = (negotiatedMtu - 7).coerceIn(20, 480)
+                var offset = 0
+                while (offset < raw.size) {
+                    val take = minOf(maxChunk, raw.size - offset)
+                    val pkt = ByteArray(4 + take)
+                    pkt[0] = (offset and 0xFF).toByte()
+                    pkt[1] = ((offset ushr 8) and 0xFF).toByte()
+                    pkt[2] = ((offset ushr 16) and 0xFF).toByte()
+                    pkt[3] = ((offset ushr 24) and 0xFF).toByte()
+                    System.arraycopy(raw, offset, pkt, 4, take)
+                    if (!writeBleCharacteristicSync(dataCh, pkt, 2500L)) {
+                        writeBleCharacteristicSync(cmdCh, "{\"op\":\"abort\"}".toByteArray(Charsets.UTF_8), 1000L)
+                        notifyOledProgress(-1, "BLE chunk drop at $offset")
+                        return@execute
+                    }
+                    offset += take
+                    val pct = ((offset * 95L) / raw.size).toInt().coerceIn(2, 95)
+                    notifyOledProgress(pct, "Uploading ${(offset + 1023) / 1024}/$frames frames...")
+                }
+                if (!writeBleCharacteristicSync(cmdCh, "{\"op\":\"commit\"}".toByteArray(Charsets.UTF_8), 3500L)) {
+                    notifyOledProgress(-1, "BLE commit failed")
+                    return@execute
+                }
+                notifyOledProgress(100, "Saved & playing '$cleanSlot'")
+                mainHandler.postDelayed({ listOledAnims() }, 250L)
+                return@execute
+            }
+
+            // Wi-Fi Direct HTTP fallback (192.168.4.1)
+            val beginJson = JSONObject().apply {
+                put("op", "begin")
+                put("slot", cleanSlot)
+                put("fps", cleanFps)
+                put("frames", frames)
+            }.toString()
+            val beginResp = postHttpJson("/oled/upload", beginJson, 3000)
+            if (beginResp == null || !beginResp.contains("\"ok\":true")) {
+                notifyOledProgress(-1, "Wi-Fi car unreachable")
+                return@execute
+            }
+            var offset = 0
+            while (offset < raw.size) {
+                val take = minOf(1024, raw.size - offset)
+                val b64Chunk = Base64.encodeToString(raw, offset, take, Base64.NO_WRAP)
+                val chunkJson = JSONObject().apply {
+                    put("op", "chunk")
+                    put("offset", offset)
+                    put("b64", b64Chunk)
+                }.toString()
+                val cr = postHttpJson("/oled/upload", chunkJson, 2500)
+                if (cr == null || !cr.contains("\"ok\":true")) {
+                    postHttpJson("/oled/upload", "{\"op\":\"abort\"}", 1000)
+                    notifyOledProgress(-1, "Wi-Fi chunk failed")
+                    return@execute
+                }
+                offset += take
+                val pct = ((offset * 95L) / raw.size).toInt().coerceIn(2, 95)
+                notifyOledProgress(pct, "Uploading ${(offset + 1023) / 1024}/$frames frames...")
+            }
+            val commitResp = postHttpJson("/oled/upload", "{\"op\":\"commit\"}", 4000)
+            if (commitResp != null && commitResp.contains("\"ok\":true")) {
+                notifyOledStatus(commitResp)
+                notifyOledProgress(100, "Saved & playing '$cleanSlot'")
+            } else {
+                notifyOledProgress(-1, "Wi-Fi commit failed")
+            }
         }
     }
 
@@ -721,6 +1029,7 @@ class BleCarController(
         disconnect()
         try {
             httpExecutor.shutdownNow()
+            uploadExecutor.shutdownNow()
         } catch (_: Throwable) {
         }
     }
