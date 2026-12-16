@@ -3,14 +3,17 @@ package com.rc1.cockpit
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ContentValues
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -27,7 +30,14 @@ import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity(), BleCarController.Listener {
 
-    private lateinit var webView: WebView
+    companion object {
+        private const val CRASH_PREFS = "rc1_crash"
+        private const val CRASH_KEY = "last_crash"
+        @Volatile private var crashHookInstalled = false
+    }
+
+    private var webView: WebView? = null
+    @Volatile private var activityDestroyed = false
     private lateinit var cameraService: CameraStreamService
     private lateinit var carController: BleCarController
 
@@ -41,24 +51,11 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        installCrashHandler()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
 
-        webView = WebView(this)
-        webView.setBackgroundColor(0xFF090A0D.toInt())
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-            allowFileAccess = true
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            cacheMode = WebSettings.LOAD_NO_CACHE
-        }
-        webView.webViewClient = WebViewClient()
-        webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
-        setContentView(webView)
+        initWebView()
 
         cameraService = CameraStreamService(this)
         cameraService.start()
@@ -70,7 +67,84 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         )
 
         requestRequiredPermissions()
-        webView.loadUrl("http://${CameraStreamService.HTTP_HOST}:${CameraStreamService.HTTP_PORT}/")
+        webView?.loadUrl("http://${CameraStreamService.HTTP_HOST}:${CameraStreamService.HTTP_PORT}/")
+    }
+
+    private fun installCrashHandler() {
+        if (crashHookInstalled) return
+        crashHookInstalled = true
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        val appCtx = applicationContext
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val trace = Log.getStackTraceString(throwable).take(8000)
+                appCtx.getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(CRASH_KEY, "[Thread ${thread.name}]\n$trace")
+                    .commit()
+            } catch (_: Throwable) {
+            }
+            prev?.uncaughtException(thread, throwable)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun initWebView() {
+        val old = webView
+        if (old != null) {
+            try {
+                old.stopLoading()
+                old.destroy()
+            } catch (_: Throwable) {
+            }
+        }
+        val wv = WebView(this)
+        wv.setBackgroundColor(0xFF090A0D.toInt())
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+        wv.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                runOnUiThread {
+                    if (!activityDestroyed && !isFinishing && !isDestroyed) {
+                        try {
+                            initWebView()
+                            webView?.loadUrl(
+                                "http://${CameraStreamService.HTTP_HOST}:${CameraStreamService.HTTP_PORT}/"
+                            )
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Video renderer recovered cleanly",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+                return true
+            }
+        }
+        wv.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+        webView = wv
+        setContentView(wv)
+    }
+
+    private fun evalJsSafe(script: String) {
+        if (activityDestroyed || isFinishing || isDestroyed) return
+        runOnUiThread {
+            if (activityDestroyed || isFinishing || isDestroyed) return@runOnUiThread
+            try {
+                webView?.evaluateJavascript(script, null)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun applyImmersiveMode() {
@@ -108,43 +182,46 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
     }
 
     override fun onTransportChanged(connected: Boolean, mode: String, label: String) {
-        runOnUiThread {
-            val safeMode = JSONObject.quote(mode)
-            val safeLabel = JSONObject.quote(label)
-            webView.evaluateJavascript(
-                "window.onNativeTransport && window.onNativeTransport($connected,$safeMode,$safeLabel);",
-                null
-            )
-        }
+        val safeMode = JSONObject.quote(mode)
+        val safeLabel = JSONObject.quote(label)
+        evalJsSafe("window.onNativeTransport && window.onNativeTransport($connected,$safeMode,$safeLabel);")
     }
 
     override fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean) {
-        runOnUiThread {
-            webView.evaluateJavascript(
-                "window.onNativeTelemetry && window.onNativeTelemetry($leftPct,$rightPct,$smokeOn);",
-                null
-            )
-        }
+        evalJsSafe("window.onNativeTelemetry && window.onNativeTelemetry($leftPct,$rightPct,$smokeOn);")
     }
 
     override fun onToast(message: String) {
-        runOnUiThread {
-            val safeMsg = JSONObject.quote(message)
-            webView.evaluateJavascript("window.showToast && window.showToast($safeMsg);", null)
-        }
+        val safeMsg = JSONObject.quote(message)
+        evalJsSafe("window.showToast && window.showToast($safeMsg);")
     }
 
     override fun onPause() {
         super.onPause()
         // Zero drive motors cleanly if backgrounded without moving camera servos
-        carController.stopDriveOnly()
+        try {
+            carController.stopDriveOnly()
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onDestroy() {
+        activityDestroyed = true
         super.onDestroy()
-        carController.shutdown()
-        cameraService.stop()
-        webView.destroy()
+        try {
+            carController.shutdown()
+        } catch (_: Throwable) {
+        }
+        try {
+            cameraService.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            webView?.stopLoading()
+            webView?.destroy()
+        } catch (_: Throwable) {
+        }
+        webView = null
     }
 
     inner class AndroidBridge {
@@ -170,21 +247,45 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
 
         @JavascriptInterface
         fun setAppMode(mode: String) {
-            when (mode) {
-                "online" -> {
-                    cameraService.setProcessWifiBindingEnabled(false)
-                    cameraService.setCamEnabled(false)
-                    carController.disconnect()
+            try {
+                when (mode) {
+                    "online" -> {
+                        cameraService.setCamEnabled(false)
+                        cameraService.setProcessWifiBindingEnabled(false)
+                        carController.disconnect()
+                    }
+                    "wifi_lr" -> {
+                        cameraService.setCamEnabled(false)
+                        cameraService.setProcessWifiBindingEnabled(true)
+                        carController.probeWifiCar(fallbackFromBle = false)
+                    }
+                    else -> {
+                        cameraService.setProcessWifiBindingEnabled(true)
+                        cameraService.setCamEnabled(true)
+                    }
                 }
-                "wifi_lr" -> {
-                    cameraService.setProcessWifiBindingEnabled(true)
-                    cameraService.setCamEnabled(false)
-                    carController.probeWifiCar(fallbackFromBle = false)
-                }
-                else -> {
-                    cameraService.setProcessWifiBindingEnabled(true)
-                    cameraService.setCamEnabled(true)
-                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        @JavascriptInterface
+        fun getLastCrashLog(): String {
+            return try {
+                getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+                    .getString(CRASH_KEY, "") ?: ""
+            } catch (_: Throwable) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun clearLastCrashLog() {
+            try {
+                getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .remove(CRASH_KEY)
+                    .apply()
+            } catch (_: Throwable) {
             }
         }
 

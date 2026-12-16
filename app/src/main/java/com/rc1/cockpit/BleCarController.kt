@@ -93,112 +93,147 @@ class BleCarController(
     @Volatile private var lastPanDeg = 90
     @Volatile private var lastTiltDeg = 90
 
+    private fun notifyTransport(connected: Boolean, mode: String, label: String) {
+        try {
+            listener.onTransportChanged(connected, mode, label)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun notifyTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean) {
+        try {
+            listener.onTelemetry(leftPct, rightPct, smokeOn)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun notifyToast(msg: String) {
+        try {
+            listener.onToast(msg)
+        } catch (_: Throwable) {
+        }
+    }
+
     private val scanTimeoutRunnable = Runnable {
-        if (scanning) {
-            stopBleScan()
-            // Automatically check if ESP32 Wi-Fi AP (192.168.4.1) is reachable as fallback
-            probeWifiCar(fallbackFromBle = true)
+        try {
+            if (scanning) {
+                stopBleScan()
+                probeWifiCar(fallbackFromBle = true)
+            }
+        } catch (_: Throwable) {
         }
     }
 
     private val scanCallback = object : ScanCallback() {
         @SuppressLint("MissingPermission")
         override fun onScanResult(callbackType: Int, result: ScanResult) {
-            val dev = result.device ?: return
-            val name = try {
-                dev.name ?: result.scanRecord?.deviceName
-            } catch (_: SecurityException) {
-                null
-            }
-            val hasSvc = result.scanRecord?.serviceUuids?.any { it.uuid == SERVICE_UUID } == true
-            if (name == TARGET_NAME || hasSvc) {
-                stopBleScan()
-                connectToDevice(dev)
+            try {
+                val dev = result.device ?: return
+                val name = try {
+                    dev.name ?: result.scanRecord?.deviceName
+                } catch (_: Throwable) {
+                    null
+                }
+                val hasSvc = result.scanRecord?.serviceUuids?.any { it.uuid == SERVICE_UUID } == true
+                if (name == TARGET_NAME || hasSvc) {
+                    stopBleScan()
+                    connectToDevice(dev)
+                }
+            } catch (_: Throwable) {
             }
         }
 
         override fun onScanFailed(errorCode: Int) {
-            stopBleScan()
-            probeWifiCar(fallbackFromBle = true)
+            try {
+                stopBleScan()
+                probeWifiCar(fallbackFromBle = true)
+            } catch (_: Throwable) {
+            }
         }
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-            if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                try {
-                    g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
-                    g.discoverServices()
-                } catch (e: SecurityException) {
-                    listener.onToast("Bluetooth permission denied")
-                    disconnect()
-                }
-            } else {
-                cmdChar = null
-                telChar = null
-                cfgChar = null
-                try {
-                    g.close()
-                } catch (_: Throwable) {
-                }
-                if (gatt == g) gatt = null
-                transport = Transport.NONE
-                listener.onTransportChanged(false, "none", "CONNECT CAR")
-                listener.onTelemetry(0, 0, false)
-                if (status != BluetoothGatt.GATT_SUCCESS && status != 0) {
-                    listener.onToast("BLE disconnected (status $status)")
+            try {
+                if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                    try {
+                        g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+                        g.discoverServices()
+                    } catch (_: Throwable) {
+                        notifyToast("Bluetooth permission denied")
+                        disconnect()
+                    }
                 } else {
-                    listener.onToast("BLE disconnected")
+                    cmdChar = null
+                    telChar = null
+                    cfgChar = null
+                    try {
+                        g.close()
+                    } catch (_: Throwable) {
+                    }
+                    if (gatt == g) gatt = null
+                    transport = Transport.NONE
+                    notifyTransport(false, "none", "CONNECT CAR")
+                    notifyTelemetry(0, 0, false)
+                    if (status != BluetoothGatt.GATT_SUCCESS && status != 0) {
+                        notifyToast("BLE disconnected (status $status)")
+                    } else {
+                        notifyToast("BLE disconnected")
+                    }
                 }
+            } catch (_: Throwable) {
             }
         }
 
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) {
-                listener.onToast("BLE service discovery failed")
-                disconnect()
-                return
-            }
-            val svc = g.getService(SERVICE_UUID)
-            if (svc == null) {
-                listener.onToast("RC-1-CAR service not found")
-                disconnect()
-                return
-            }
-            val cChar = svc.getCharacteristic(CMD_CHAR_UUID)
-            val tChar = svc.getCharacteristic(TEL_CHAR_UUID)
-            if (cChar == null || tChar == null) {
-                listener.onToast("RC-1-CAR characteristics missing")
-                disconnect()
-                return
-            }
-            cmdChar = cChar
-            telChar = tChar
-            cfgChar = svc.getCharacteristic(CFG_CHAR_UUID)
-
             try {
-                g.setCharacteristicNotification(tChar, true)
-                val cccd = tChar.getDescriptor(CCCD_UUID)
-                if (cccd != null) {
-                    val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        g.writeDescriptor(cccd, enable)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        cccd.value = enable
-                        @Suppress("DEPRECATION")
-                        g.writeDescriptor(cccd)
-                    }
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    notifyToast("BLE service discovery failed")
+                    disconnect()
+                    return
                 }
-            } catch (_: SecurityException) {
-            }
+                val svc = g.getService(SERVICE_UUID)
+                if (svc == null) {
+                    notifyToast("RC-1-CAR service not found")
+                    disconnect()
+                    return
+                }
+                val cChar = svc.getCharacteristic(CMD_CHAR_UUID)
+                val tChar = svc.getCharacteristic(TEL_CHAR_UUID)
+                if (cChar == null || tChar == null) {
+                    notifyToast("RC-1-CAR characteristics missing")
+                    disconnect()
+                    return
+                }
+                cmdChar = cChar
+                telChar = tChar
+                cfgChar = svc.getCharacteristic(CFG_CHAR_UUID)
 
-            transport = Transport.BLE
-            listener.onTransportChanged(true, "ble", "BLE ON")
-            listener.onToast("Connected to RC-1-CAR over BLE")
-            sendCommand(0, 0, 75, 0, 90, 90)
+                try {
+                    g.setCharacteristicNotification(tChar, true)
+                    val cccd = tChar.getDescriptor(CCCD_UUID)
+                    if (cccd != null) {
+                        val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            g.writeDescriptor(cccd, enable)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            cccd.value = enable
+                            @Suppress("DEPRECATION")
+                            g.writeDescriptor(cccd)
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+
+                transport = Transport.BLE
+                notifyTransport(true, "ble", "BLE ON")
+                notifyToast("Connected to RC-1-CAR over BLE")
+                sendCommand(0, 0, 75, 0, 90, 90)
+            } catch (_: Throwable) {
+            }
         }
 
         override fun onCharacteristicWrite(
@@ -284,10 +319,10 @@ class BleCarController(
             scanner.startScan(filters, settings, scanCallback)
             mainHandler.removeCallbacks(scanTimeoutRunnable)
             mainHandler.postDelayed(scanTimeoutRunnable, SCAN_TIMEOUT_MS)
-        } catch (e: SecurityException) {
+        } catch (_: Throwable) {
             scanning = false
-            listener.onTransportChanged(false, "none", "CONNECT CAR")
-            listener.onToast("Grant Bluetooth permissions to scan for RC-1-CAR")
+            notifyTransport(false, "none", "CONNECT CAR")
+            notifyToast("Grant Bluetooth permissions to scan for RC-1-CAR")
             probeWifiCar(fallbackFromBle = false)
         }
     }
@@ -305,12 +340,12 @@ class BleCarController(
 
     @SuppressLint("MissingPermission")
     private fun connectToDevice(device: BluetoothDevice) {
-        listener.onTransportChanged(false, "scan", "LINKING...")
+        notifyTransport(false, "scan", "LINKING...")
         try {
             gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
-        } catch (e: SecurityException) {
-            listener.onTransportChanged(false, "none", "CONNECT CAR")
-            listener.onToast("Bluetooth connect permission missing")
+        } catch (_: Throwable) {
+            notifyTransport(false, "none", "CONNECT CAR")
+            notifyToast("Bluetooth connect permission missing")
         }
     }
 
@@ -333,8 +368,8 @@ class BleCarController(
             }
         }
         transport = Transport.NONE
-        listener.onTransportChanged(false, "none", "CONNECT CAR")
-        listener.onTelemetry(0, 0, false)
+        notifyTransport(false, "none", "CONNECT CAR")
+        notifyTelemetry(0, 0, false)
     }
 
     fun probeWifiCar(fallbackFromBle: Boolean = false) {
@@ -353,8 +388,8 @@ class BleCarController(
 
                 if (code == 200 && body.contains("\"ok\"")) {
                     transport = Transport.WIFI
-                    listener.onTransportChanged(true, "wifi", "WIFI AP")
-                    listener.onToast("Connected to RC-Car-ESP32 (192.168.4.1)")
+                    notifyTransport(true, "wifi", "WIFI AP")
+                    notifyToast("Connected to RC-Car-ESP32 (192.168.4.1)")
                     parseWifiJsonTelemetry(body)
                     return@execute
                 }
@@ -362,8 +397,8 @@ class BleCarController(
             }
 
             if (transport == Transport.NONE) {
-                listener.onTransportChanged(false, "none", "CONNECT CAR")
-                listener.onToast(
+                notifyTransport(false, "none", "CONNECT CAR")
+                notifyToast(
                     if (fallbackFromBle) "RC-1-CAR BLE & 192.168.4.1 Wi-Fi not found"
                     else "192.168.4.1 Wi-Fi not reachable"
                 )
@@ -434,6 +469,7 @@ class BleCarController(
         }
     }
 
+    @SuppressLint("MissingPermission")
     fun sendCommand(
         x: Int,
         y: Int,
@@ -442,34 +478,37 @@ class BleCarController(
         panDeg: Int,
         tiltDeg: Int
     ) {
-        val cx = x.coerceIn(-100, 100)
-        val cy = y.coerceIn(-100, 100)
-        val cSpd = speedPct.coerceIn(30, 100)
-        val cFlags = flags and 0xFF
-        val cPan = panDeg.coerceIn(15, 165)
-        val cTilt = tiltDeg.coerceIn(15, 165)
+        try {
+            val cx = x.coerceIn(-100, 100)
+            val cy = y.coerceIn(-100, 100)
+            val cSpd = speedPct.coerceIn(30, 100)
+            val cFlags = flags and 0xFF
+            val cPan = panDeg.coerceIn(15, 165)
+            val cTilt = tiltDeg.coerceIn(15, 165)
 
-        lastSpeedPct = cSpd
-        lastFlags = cFlags
-        lastPanDeg = cPan
-        lastTiltDeg = cTilt
+            lastSpeedPct = cSpd
+            lastFlags = cFlags
+            lastPanDeg = cPan
+            lastTiltDeg = cTilt
 
-        when (transport) {
-            Transport.BLE -> {
-                val packet = byteArrayOf(
-                    cx.toByte(),
-                    cy.toByte(),
-                    cSpd.toByte(),
-                    cFlags.toByte(),
-                    cPan.toByte(),
-                    cTilt.toByte()
-                )
-                writeBleBytes(packet)
+            when (transport) {
+                Transport.BLE -> {
+                    val packet = byteArrayOf(
+                        cx.toByte(),
+                        cy.toByte(),
+                        cSpd.toByte(),
+                        cFlags.toByte(),
+                        cPan.toByte(),
+                        cTilt.toByte()
+                    )
+                    writeBleBytes(packet)
+                }
+                Transport.WIFI -> {
+                    sendWifiCommand(cx, cy, cSpd, cFlags, cPan, cTilt)
+                }
+                Transport.NONE -> Unit
             }
-            Transport.WIFI -> {
-                sendWifiCommand(cx, cy, cSpd, cFlags, cPan, cTilt)
-            }
-            Transport.NONE -> Unit
+        } catch (_: Throwable) {
         }
     }
 

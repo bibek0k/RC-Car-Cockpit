@@ -142,6 +142,9 @@ class CameraStreamService(private val context: Context) {
     private var running = false
 
     @Volatile
+    private var udpRunning = false
+
+    @Volatile
     private var processWifiBindingEnabled = true
 
     @Volatile
@@ -279,16 +282,34 @@ class CameraStreamService(private val context: Context) {
             start()
         }
 
+        if (camEnabled) {
+            startUdpLoop()
+        }
+    }
+
+    private fun startUdpLoop() {
+        if (!running || udpRunning) return
+        udpRunning = true
         udpThread = Thread({ runUdpReceiver() }, "CameraUDP").apply {
             isDaemon = true
             start()
         }
     }
 
+    private fun stopUdpLoop() {
+        udpRunning = false
+        try {
+            udpSocket?.close()
+        } catch (_: Throwable) {
+        }
+        udpSocket = null
+    }
+
     fun stop() {
         if (!running) return
         running = false
         sendStop()
+        stopUdpLoop()
 
         synchronized(frameLock) {
             frameLock.notifyAll()
@@ -358,9 +379,13 @@ class CameraStreamService(private val context: Context) {
         }
         if (enabled) {
             lastPacketAtMs = 0L
-            sendWake()
+            startUdpLoop()
+            clientPool?.execute { sendWake() }
         } else {
-            sendStop()
+            clientPool?.execute {
+                sendStop()
+                stopUdpLoop()
+            }
         }
         return enabled
     }
@@ -403,7 +428,7 @@ class CameraStreamService(private val context: Context) {
             val pkt = DatagramPacket(buf, buf.size)
             var lastWakeMs = 0L
 
-            while (running) {
+            while (running && udpRunning) {
                 val now = System.currentTimeMillis()
                 if (camEnabled && (now - lastPacketAtMs) > 2000L && (now - lastWakeMs) >= 2000L) {
                     sendWake()
@@ -415,8 +440,8 @@ class CameraStreamService(private val context: Context) {
                     sock.receive(pkt)
                 } catch (_: SocketTimeoutException) {
                     continue
-                } catch (_: IOException) {
-                    if (!running) break
+                } catch (_: Throwable) {
+                    if (!running || !udpRunning) break
                     continue
                 }
 
@@ -443,6 +468,13 @@ class CameraStreamService(private val context: Context) {
                 }
             }
         } catch (_: Throwable) {
+        } finally {
+            udpRunning = false
+            try {
+                udpSocket?.close()
+            } catch (_: Throwable) {
+            }
+            udpSocket = null
         }
     }
 
@@ -451,7 +483,12 @@ class CameraStreamService(private val context: Context) {
         while (running) {
             try {
                 val client = srv.accept()
-                clientPool?.execute { handleHttpClient(client) } ?: client.close()
+                clientPool?.execute {
+                    try {
+                        handleHttpClient(client)
+                    } catch (_: Throwable) {
+                    }
+                } ?: client.close()
             } catch (_: Throwable) {
                 if (!running) break
             }

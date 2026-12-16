@@ -607,6 +607,12 @@ input[type=text]:focus,input[type=password]:focus,input[type=url]:focus{
 .mode-card.active .mc-btn{
   background:linear-gradient(180deg,#fbbf24,#d97706);border-color:#f59e0b;color:#111317;
 }
+textarea.crash-box{
+  user-select:text;-webkit-user-select:text;touch-action:manipulation;
+  width:100%;height:145px;padding:8px;border-radius:9px;
+  background:#07080b;border:1px solid #7f1d1d;color:#fca5a5;
+  font-family:monospace;font-size:10.5px;resize:none;outline:none;
+}
 body.launch-wifi_lr #btnCamToggle,
 body.launch-wifi_lr #btnView,
 body.launch-wifi_lr #camPill{display:none!important;}
@@ -951,6 +957,21 @@ body.launch-online #btnCamToggle{display:none!important;}
     </div>
   </div>
 
+  <!-- Last Crash Log Modal -->
+  <div id="crashModal" class="modal-bg" style="z-index:70;">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Last Crash Log</h2>
+        <button id="btnCrashDismiss" class="hud-btn" type="button">DISMISS</button>
+      </div>
+      <textarea id="txtCrashLog" class="crash-box" readonly></textarea>
+      <div class="action-pair">
+        <button id="btnCrashCopy" class="hw-btn" type="button" style="padding:8px;">COPY LOG</button>
+        <button id="btnCrashClear" class="stop-btn" type="button" style="padding:8px;">CLEAR &amp; CLOSE</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 </div>
 
@@ -995,6 +1016,7 @@ body.launch-online #btnCamToggle{display:none!important;}
   const state = { x: 0, y: 0, smoke: false, pan: 90, tilt: 90 };
   const ble = { device: null, cmdChar: null, telChar: null, connected: false, writing: false, pending: false, pendingStop: false, pendingCenter: false, lastTx: 0 };
   const onlineTx = { sending: false, pending: false, pendingStop: false, pendingCenter: false };
+  const onlineVid = { running: false, timer: null, gen: 0 };
   const gyro = { active: false, gotEvent: false, zero: 0, raw: 0 };
   let isRotated = false, audioCtx = null, toastTimer = null, lastMoveVibe = 0;
   let recorder = null, recChunks = [], recStart = 0, recTimer = null;
@@ -1114,19 +1136,40 @@ body.launch-online #btnCamToggle{display:none!important;}
     }
   }
 
+  function stopOnlineFrameLoop() {
+    onlineVid.running = false;
+    onlineVid.gen++;
+    clearTimeout(onlineVid.timer);
+    onlineVid.timer = null;
+    img.removeAttribute('src');
+  }
+
+  function fetchNextOnlineFrame(gen) {
+    if (!onlineVid.running || gen !== onlineVid.gen || cfg.appMode !== 'online' || !cfg.onlineUrl) return;
+    img.crossOrigin = 'anonymous';
+    img.src = cfg.onlineUrl + '/frame.jpg?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+  }
+
+  function startOnlineFrameLoop() {
+    stopOnlineFrameLoop();
+    if (!cfg.onlineUrl || !cfg.camEnabled) return;
+    onlineVid.running = true;
+    fetchNextOnlineFrame(onlineVid.gen);
+  }
+
   async function setCamEnabled(on, syncBackend = true) {
     cfg.camEnabled = !!on;
     saveCfg();
     applyCamAndViewUI();
     if (cfg.appMode === 'online') {
       if (cfg.camEnabled && cfg.onlineUrl) {
-        img.crossOrigin = 'anonymous';
-        img.src = cfg.onlineUrl + '/stream?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+        startOnlineFrameLoop();
       } else {
-        img.removeAttribute('src');
+        stopOnlineFrameLoop();
       }
       return;
     }
+    stopOnlineFrameLoop();
     if (syncBackend) {
       try { await fetch('/cam?on=' + (cfg.camEnabled ? 1 : 0), { cache: 'no-store' }); } catch (_) {}
     }
@@ -1169,9 +1212,10 @@ body.launch-online #btnCamToggle{display:none!important;}
   function renderFrame() {
     if (!cfg.camEnabled) return;
     if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      const useEnhance = cfg.appMode !== 'online';
       const srcW = img.naturalWidth;
       const srcH = cfg.edgeTrim ? Math.max(1, img.naturalHeight - 10) : img.naturalHeight;
-      const scale = cfg.upscale2x ? 2 : 1;
+      const scale = (useEnhance && cfg.upscale2x) ? 2 : 1;
       const dstW = srcW * scale, dstH = srcH * scale;
       if (canvas.width !== dstW || canvas.height !== dstH) {
         canvas.width = dstW; canvas.height = dstH;
@@ -1179,8 +1223,8 @@ body.launch-online #btnCamToggle{display:none!important;}
       videoWait.classList.add('hidden');
       ctx.save();
       ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.filter = buildFilter();
+      ctx.imageSmoothingQuality = useEnhance ? 'high' : 'low';
+      ctx.filter = useEnhance ? buildFilter() : 'none';
       if (cfg.mirrored) {
         ctx.translate(dstW, 0);
         ctx.scale(-1, 1);
@@ -1189,25 +1233,38 @@ body.launch-online #btnCamToggle{display:none!important;}
       ctx.restore();
     }
   }
-  function renderLoop() { renderFrame(); requestAnimationFrame(renderLoop); }
-  img.addEventListener('load', renderFrame);
+  function renderLoop() {
+    if (cfg.appMode !== 'online') renderFrame();
+    requestAnimationFrame(renderLoop);
+  }
+  img.addEventListener('load', () => {
+    renderFrame();
+    if (cfg.appMode === 'online' && onlineVid.running) {
+      const g = onlineVid.gen;
+      clearTimeout(onlineVid.timer);
+      onlineVid.timer = setTimeout(() => fetchNextOnlineFrame(g), 35);
+    }
+  });
   img.addEventListener('error', () => {
-    if (cfg.appMode === 'online' && img.hasAttribute('crossorigin')) {
-      img.removeAttribute('crossorigin');
-      if (cfg.onlineUrl) {
-        img.src = cfg.onlineUrl + '/stream?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
-      }
+    if (cfg.appMode === 'online' && onlineVid.running) {
+      const g = onlineVid.gen;
+      if (img.hasAttribute('crossorigin')) img.removeAttribute('crossorigin');
+      clearTimeout(onlineVid.timer);
+      onlineVid.timer = setTimeout(() => {
+        if (!onlineVid.running || g !== onlineVid.gen || cfg.appMode !== 'online' || !cfg.onlineUrl) return;
+        img.src = cfg.onlineUrl + '/frame.jpg?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+      }, 350);
     }
   });
   requestAnimationFrame(renderLoop);
 
   // ---------- Camera Status Poll & Wake ----------
-  let lastOnlineRetry = 0;
   async function pollCam() {
     if (cfg.appMode === 'online') {
       if (!cfg.onlineUrl) {
         $('camLed').classList.remove('on');
-        $('camTxt').textContent = 'NO URL';
+        $('camTxt').textContent = 'VIDEO: NO URL';
+        setBleUI(false, 'CAR (MQTT): OFFLINE');
         return;
       }
       try {
@@ -1215,7 +1272,8 @@ body.launch-online #btnCamToggle{display:none!important;}
         const r = await fetch(url, { cache: 'no-store' });
         if (!r.ok) {
           $('camLed').classList.remove('on');
-          $('camTxt').textContent = (r.status === 401) ? 'PIN ERR' : ('HTTP ' + r.status);
+          $('camTxt').textContent = (r.status === 401) ? 'VIDEO: PIN ERR' : ('VIDEO: HTTP ' + r.status);
+          setBleUI(false, 'CAR (MQTT): OFFLINE');
           return;
         }
         const h = await r.json();
@@ -1225,16 +1283,16 @@ body.launch-online #btnCamToggle{display:none!important;}
         const camFps = (typeof h.cameraFps === 'number') ? h.cameraFps : Number(c.fps || 0);
         const espOnline = (typeof h.esp32Online === 'boolean') ? h.esp32Online : !!rel.esp_online;
         $('camLed').classList.toggle('on', camOnline);
-        $('camTxt').textContent = camOnline ? (camFps.toFixed(1) + ' FPS') : 'RELAY WAIT';
-        setBleUI(true, espOnline ? 'ONLINE' : 'RELAY');
-        if (camOnline && img.naturalWidth === 0 && (Date.now() - lastOnlineRetry > 3500)) {
-          lastOnlineRetry = Date.now();
-          img.src = cfg.onlineUrl + '/stream?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+        $('camTxt').textContent = camOnline ? ('VIDEO: LIVE (' + camFps.toFixed(1) + ')') : 'VIDEO: OFF';
+        setBleUI(espOnline, espOnline ? 'CAR (MQTT): ONLINE' : 'CAR (MQTT): OFFLINE');
+        if (camOnline && !onlineVid.running && cfg.camEnabled) {
+          startOnlineFrameLoop();
         }
         if (camOnline || (c.frames || 0) > 0) videoWait.classList.add('hidden');
       } catch (_) {
         $('camLed').classList.remove('on');
-        $('camTxt').textContent = 'OFFLINE';
+        $('camTxt').textContent = 'VIDEO: OFF';
+        setBleUI(false, 'CAR (MQTT): OFFLINE');
       }
       return;
     }
@@ -1265,8 +1323,7 @@ body.launch-online #btnCamToggle{display:none!important;}
       try {
         await fetch(cfg.onlineUrl + '/wake?pin=' + encodeURIComponent(cfg.onlinePin || '1234'), { cache: 'no-store' });
       } catch (_) {}
-      img.crossOrigin = 'anonymous';
-      img.src = cfg.onlineUrl + '/stream?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+      startOnlineFrameLoop();
       showToast('Online relay wake sent', 1800);
       return;
     }
@@ -1407,7 +1464,7 @@ body.launch-online #btnCamToggle{display:none!important;}
         const j = await r.json();
         updateMotorsUI(j.l || 0, j.r || 0);
         if (typeof j.smoke !== 'undefined') syncSmokeUI(!!j.smoke);
-        setBleUI(true, j.esp_online ? 'ONLINE' : 'RELAY');
+        setBleUI(!!j.esp_online, j.esp_online ? 'CAR (MQTT): ONLINE' : 'CAR (MQTT): OFFLINE');
       }
     } catch (_) {
     } finally {
@@ -1483,7 +1540,7 @@ body.launch-online #btnCamToggle{display:none!important;}
     const now = performance.now();
     const moving = Math.abs(state.x) > 0.02 || Math.abs(state.y) > 0.02;
     const idleGap = cfg.appMode === 'online' ? 350 : 200;
-    const moveGap = cfg.appMode === 'online' ? 75 : 48;
+    const moveGap = cfg.appMode === 'online' ? 85 : 48;
     if ((moving && now - ble.lastTx >= moveGap) || (now - ble.lastTx >= idleGap)) {
       sendBlePacket(false, false);
     }
@@ -1654,15 +1711,17 @@ body.launch-online #btnCamToggle{display:none!important;}
         showToast('Enter Cloudflare Tunnel URL (https://...trycloudflare.com)');
         return;
       }
-      setBleUI(true, 'RELAY');
+      setBleUI(false, 'CAR (MQTT): OFFLINE');
       setCamEnabled(true, false);
       videoWait.querySelector('strong').textContent = 'ONLINE RELAY FEED';
       videoWait.querySelector('span').textContent = 'Connecting to ' + cfg.onlineUrl + ' ...';
       pollCam();
     } else if (modeName === 'wifi_lr') {
+      stopOnlineFrameLoop();
       setBleUI(false, 'WIFI AP');
       setCamEnabled(false, true);
     } else {
+      stopOnlineFrameLoop();
       setBleUI(false, 'CONNECT CAR');
       videoWait.querySelector('strong').textContent = 'GX_W3666 FPV FEED';
       videoWait.querySelector('span').textContent = 'Waiting for UDP stream from 192.168.18.1:7070...';
@@ -2025,8 +2084,33 @@ body.launch-online #btnCamToggle{display:none!important;}
 
   syncSettingsUI();
   applyMode(cfg.mode);
-  enterLaunchMode(cfg.appMode || 'fpv', false);
-  pollCam();
+  document.body.classList.remove('launch-fpv', 'launch-wifi_lr', 'launch-online');
+  document.body.classList.add('launch-' + (cfg.appMode || 'fpv'));
+  document.querySelectorAll('.mode-card').forEach(c => c.classList.toggle('active', c.dataset.launch === (cfg.appMode || 'fpv')));
+
+  if (nativeBridge && typeof nativeBridge.getLastCrashLog === 'function') {
+    const log = nativeBridge.getLastCrashLog();
+    if (log && log.trim().length > 0) {
+      $('txtCrashLog').value = log;
+      $('crashModal').classList.add('open');
+    }
+  }
+  $('btnCrashDismiss').addEventListener('click', () => $('crashModal').classList.remove('open'));
+  $('btnCrashClear').addEventListener('click', () => {
+    $('crashModal').classList.remove('open');
+    if (nativeBridge && typeof nativeBridge.clearLastCrashLog === 'function') nativeBridge.clearLastCrashLog();
+  });
+  $('btnCrashCopy').addEventListener('click', async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText($('txtCrashLog').value);
+      } else {
+        $('txtCrashLog').select();
+        document.execCommand('copy');
+      }
+      showToast('Crash log copied', 1800);
+    } catch (_) {}
+  });
 })();
 </script>
 </body>
