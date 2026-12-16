@@ -53,6 +53,7 @@ class BleCarController(
         val SERVICE_UUID: UUID = UUID.fromString("4fafc201-1fb5-459e-8fcc-c5c9c331914b")
         val CMD_CHAR_UUID: UUID = UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26a8")
         val TEL_CHAR_UUID: UUID = UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26a9")
+        val CFG_CHAR_UUID: UUID = UUID.fromString("beb5483e-36e1-4688-b7f5-ea07361b26aa")
         val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
         private const val SCAN_TIMEOUT_MS = 8000L
@@ -78,6 +79,7 @@ class BleCarController(
     private var gatt: BluetoothGatt? = null
     private var cmdChar: BluetoothGattCharacteristic? = null
     private var telChar: BluetoothGattCharacteristic? = null
+    private var cfgChar: BluetoothGattCharacteristic? = null
 
     private val bleWriting = AtomicBoolean(false)
     private val packetLock = Any()
@@ -135,6 +137,7 @@ class BleCarController(
             } else {
                 cmdChar = null
                 telChar = null
+                cfgChar = null
                 try {
                     g.close()
                 } catch (_: Throwable) {
@@ -173,6 +176,7 @@ class BleCarController(
             }
             cmdChar = cChar
             telChar = tChar
+            cfgChar = svc.getCharacteristic(CFG_CHAR_UUID)
 
             try {
                 g.setCharacteristicNotification(tChar, true)
@@ -202,6 +206,7 @@ class BleCarController(
             characteristic: BluetoothGattCharacteristic,
             status: Int
         ) {
+            if (characteristic.uuid != CMD_CHAR_UUID) return
             bleWriting.set(false)
             val next = synchronized(packetLock) {
                 val p = pendingPacket
@@ -319,6 +324,7 @@ class BleCarController(
         gatt = null
         cmdChar = null
         telChar = null
+        cfgChar = null
         if (g != null) {
             try {
                 g.disconnect()
@@ -367,6 +373,65 @@ class BleCarController(
 
     fun stopDriveOnly() {
         sendCommand(0, 0, lastSpeedPct, lastFlags and 0x01, lastPanDeg, lastTiltDeg)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun sendWifiConfig(ssid: String, pass: String, carId: String, pin: String) {
+        val jsonObj = org.json.JSONObject().apply {
+            put("ssid", ssid)
+            put("pass", pass)
+            put("carId", carId.ifBlank { "rc1-car" })
+            put("pin", pin.ifBlank { "1234" })
+        }
+        val jsonStr = jsonObj.toString()
+
+        val g = gatt
+        val ch = cfgChar
+        if (transport == Transport.BLE && g != null && ch != null) {
+            val payload = jsonStr.toByteArray(Charsets.UTF_8)
+            val ok = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    g.writeCharacteristic(ch, payload, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
+                        BluetoothGatt.GATT_SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                    @Suppress("DEPRECATION")
+                    ch.value = payload
+                    @Suppress("DEPRECATION")
+                    g.writeCharacteristic(ch)
+                }
+            } catch (_: Throwable) {
+                false
+            }
+            if (ok) {
+                listener.onToast("Home Wi-Fi saved via BLE - ESP32 connecting...")
+                return
+            }
+        }
+
+        // HTTP fallback via 192.168.4.1/wifi-config
+        httpExecutor.execute {
+            try {
+                val url = URL("$WIFI_CAR_BASE/wifi-config")
+                val conn = (wifiNetworkProvider()?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
+                conn.connectTimeout = 1500
+                conn.readTimeout = 1500
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.doOutput = true
+                conn.outputStream.use { it.write(jsonStr.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                conn.disconnect()
+                if (code in 200..299) {
+                    listener.onToast("Home Wi-Fi saved via 192.168.4.1 - ESP32 connecting...")
+                } else {
+                    listener.onToast("Wi-Fi config failed (HTTP $code)")
+                }
+            } catch (e: Throwable) {
+                listener.onToast("Connect BLE or RC-Car-ESP32 Wi-Fi first to push Wi-Fi setup")
+            }
+        }
     }
 
     fun sendCommand(

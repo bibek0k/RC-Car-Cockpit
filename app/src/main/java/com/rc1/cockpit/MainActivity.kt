@@ -169,6 +169,31 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         }
 
         @JavascriptInterface
+        fun setAppMode(mode: String) {
+            when (mode) {
+                "online" -> {
+                    cameraService.setProcessWifiBindingEnabled(false)
+                    cameraService.setCamEnabled(false)
+                    carController.disconnect()
+                }
+                "wifi_lr" -> {
+                    cameraService.setProcessWifiBindingEnabled(true)
+                    cameraService.setCamEnabled(false)
+                    carController.probeWifiCar(fallbackFromBle = false)
+                }
+                else -> {
+                    cameraService.setProcessWifiBindingEnabled(true)
+                    cameraService.setCamEnabled(true)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun sendWifiConfig(ssid: String, pass: String, carId: String, pin: String) {
+            carController.sendWifiConfig(ssid, pass, carId, pin)
+        }
+
+        @JavascriptInterface
         fun setImmersive() {
             runOnUiThread { applyImmersiveMode() }
         }

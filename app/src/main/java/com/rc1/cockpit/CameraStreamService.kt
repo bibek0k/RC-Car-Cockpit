@@ -142,6 +142,9 @@ class CameraStreamService(private val context: Context) {
     private var running = false
 
     @Volatile
+    private var processWifiBindingEnabled = true
+
+    @Volatile
     private var camEnabled = true
 
     @Volatile
@@ -195,9 +198,11 @@ class CameraStreamService(private val context: Context) {
 
     private fun bindToWifi(network: Network, linkProps: LinkProperties?) {
         activeWifiNetwork = network
-        try {
-            connectivityManager.bindProcessToNetwork(network)
-        } catch (_: Throwable) {
+        if (processWifiBindingEnabled) {
+            try {
+                connectivityManager.bindProcessToNetwork(network)
+            } catch (_: Throwable) {
+            }
         }
         try {
             udpSocket?.let { network.bindSocket(it) }
@@ -215,6 +220,18 @@ class CameraStreamService(private val context: Context) {
         }
         if (camEnabled && running) {
             sendWake()
+        }
+    }
+
+    fun setProcessWifiBindingEnabled(enabled: Boolean) {
+        processWifiBindingEnabled = enabled
+        try {
+            if (enabled) {
+                activeWifiNetwork?.let { connectivityManager.bindProcessToNetwork(it) }
+            } else {
+                connectivityManager.bindProcessToNetwork(null)
+            }
+        } catch (_: Throwable) {
         }
     }
 

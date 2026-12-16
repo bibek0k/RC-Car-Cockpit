@@ -558,6 +558,59 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
   opacity:0;pointer-events:none;transition:opacity .2s;
 }
 .toast.show{opacity:1;}
+
+input[type=text],input[type=password],input[type=url]{
+  user-select:text;-webkit-user-select:text;touch-action:manipulation;
+  width:100%;padding:7px 9px;border-radius:8px;
+  background:#07080b;border:1px solid #2e3442;color:var(--text);
+  font-size:11.5px;outline:none;
+}
+input[type=text]:focus,input[type=password]:focus,input[type=url]:focus{
+  border-color:var(--accent);
+}
+.set-card.wide{grid-column:1 / -1;}
+.wifi-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.field-lbl{font-size:9.5px;font-weight:700;color:#8e96a6;letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px;display:block;}
+
+/* 3-Mode Launch Overlay */
+.gate-bg{
+  position:absolute;inset:0;z-index:55;display:none;align-items:center;justify-content:center;
+  padding:14px;background:rgba(7,8,11,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  pointer-events:auto;
+}
+.gate-bg.open{display:flex;}
+.gate-panel{
+  width:min(96%,760px);max-height:94%;overflow-y:auto;padding:14px 16px;border-radius:18px;
+  background:linear-gradient(180deg,#1a1d25,#0f1116);border:1.5px solid #2d3340;
+  box-shadow:0 22px 50px rgba(0,0,0,.92);display:flex;flex-direction:column;gap:10px;
+}
+.gate-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.gate-head h2{margin:0;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--text);}
+.gate-sub{font-size:10.5px;color:var(--muted);}
+.gate-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.mode-card{
+  padding:11px;border-radius:14px;background:#0b0d11;border:1.5px solid #282d38;
+  display:flex;flex-direction:column;justify-content:space-between;gap:8px;cursor:pointer;
+  transition:border-color .15s,transform .1s;
+}
+.mode-card.active{border-color:var(--accent);box-shadow:0 0 16px rgba(245,158,11,.18);}
+.mode-card:active{transform:scale(.99);}
+.mc-tag{font-size:9px;font-weight:800;letter-spacing:.14em;color:var(--accent);text-transform:uppercase;}
+.mc-title{font-size:13px;font-weight:800;color:var(--text);}
+.mc-desc{font-size:10.5px;color:#8e96a6;line-height:1.35;}
+.mc-inputs{display:flex;flex-direction:column;gap:5px;}
+.mc-btn{
+  border:1px solid #3a404f;border-radius:9px;padding:7px 10px;
+  background:linear-gradient(180deg,#2c313d,#181b22);color:#fff;
+  font-size:10.5px;font-weight:800;letter-spacing:.1em;cursor:pointer;
+}
+.mode-card.active .mc-btn{
+  background:linear-gradient(180deg,#fbbf24,#d97706);border-color:#f59e0b;color:#111317;
+}
+body.launch-wifi_lr #btnCamToggle,
+body.launch-wifi_lr #btnView,
+body.launch-wifi_lr #camPill{display:none!important;}
+body.launch-online #btnCamToggle{display:none!important;}
 </style>
 </head>
 <body class="cam-on view-fpv">
@@ -589,6 +642,7 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
           <div id="bleLed" class="dot ble"></div>
           <span id="bleTxt">CONNECT CAR</span>
         </button>
+        <button id="btnModeGate" class="hud-btn">MODE: FPV</button>
         <div id="camPill" class="cam-pill" title="Tap to wake camera">
           <div id="camLed" class="dot"></div>
           <span id="camTxt">0.0 FPS</span>
@@ -822,6 +876,77 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
           <div class="set-row"><span>2x HD Upscale</span><input id="chkUp" class="toggle" type="checkbox"></div>
           <div class="set-row"><span>Mirror / Flip</span><input id="chkMir" class="toggle" type="checkbox"></div>
         </div>
+
+        <div class="set-card wide">
+          <div class="set-row">
+            <span>Home Wi-Fi &amp; MQTT Setup (ESP32 NVS)</span>
+            <button id="btnOpenModeFromSet" class="hud-btn" type="button">SWITCH MODE</button>
+          </div>
+          <div class="wifi-grid">
+            <div>
+              <span class="field-lbl">Home Wi-Fi SSID</span>
+              <input id="cfgStaSsid" type="text" placeholder="Your Home Wi-Fi Name">
+            </div>
+            <div>
+              <span class="field-lbl">Home Wi-Fi Password</span>
+              <input id="cfgStaPass" type="password" placeholder="Wi-Fi Password">
+            </div>
+            <div>
+              <span class="field-lbl">Car ID</span>
+              <input id="cfgCarId" type="text" value="rc1-car" placeholder="rc1-car">
+            </div>
+            <div>
+              <span class="field-lbl">Access PIN</span>
+              <input id="cfgCarPin" type="text" value="1234" placeholder="1234">
+            </div>
+          </div>
+          <button id="btnPushWifiCfg" class="hud-btn" type="button" style="justify-content:center;padding:8px;">SAVE WI-FI TO ESP32 (BLE / 192.168.4.1)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3-Mode Launch Selector Overlay -->
+  <div id="modeGate" class="gate-bg open">
+    <div class="gate-panel">
+      <div class="gate-head">
+        <div>
+          <h2>RC-1 Cockpit Launch Mode</h2>
+          <div class="gate-sub">Choose local FPV, long-range Wi-Fi AP, or remote Online Relay mode</div>
+        </div>
+        <button id="btnCloseGate" class="hud-btn" type="button">CLOSE</button>
+      </div>
+      <div class="gate-cards">
+        <div class="mode-card" id="cardFpv" data-launch="fpv">
+          <div>
+            <div class="mc-tag">Local Short-Range</div>
+            <div class="mc-title">FPV Mode</div>
+            <div class="mc-desc">Live GX_W3666 Wi-Fi camera (192.168.18.1) + zero-lag BLE control (RC-1-CAR).</div>
+          </div>
+          <button class="mc-btn" type="button">LAUNCH FPV</button>
+        </div>
+
+        <div class="mode-card" id="cardWifi" data-launch="wifi_lr">
+          <div>
+            <div class="mc-tag">High-Power +19.5 dBm</div>
+            <div class="mc-title">Long-Range Wi-Fi</div>
+            <div class="mc-desc">Disables camera &amp; drives directly via RC-Car-ESP32 Wi-Fi (192.168.4.1).</div>
+          </div>
+          <button class="mc-btn" type="button">LAUNCH WI-FI</button>
+        </div>
+
+        <div class="mode-card" id="cardOnline" data-launch="online">
+          <div>
+            <div class="mc-tag">4G / 5G Remote Relay</div>
+            <div class="mc-title">Online Mode</div>
+            <div class="mc-desc">Live camera + MQTT control anywhere via laptop tunnel URL &amp; PIN.</div>
+          </div>
+          <div class="mc-inputs" onclick="event.stopPropagation()">
+            <input id="inpOnlineUrl" type="url" placeholder="https://xxxx.trycloudflare.com">
+            <input id="inpOnlinePin" type="text" placeholder="PIN (default 1234)">
+          </div>
+          <button id="btnLaunchOnline" class="mc-btn" type="button">LAUNCH ONLINE</button>
+        </div>
       </div>
     </div>
   </div>
@@ -839,6 +964,12 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
   const VIEW_ORDER = ['fpv', 'deck', 'mini'];
 
   const cfg = Object.assign({
+    appMode: 'fpv',
+    onlineUrl: '',
+    onlinePin: '1234',
+    staSsid: '',
+    carId: 'rc1-car',
+    carPin: '1234',
     mode: 'sticks',
     camEnabled: true,
     viewMode: 'fpv',
@@ -863,6 +994,7 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
 
   const state = { x: 0, y: 0, smoke: false, pan: 90, tilt: 90 };
   const ble = { device: null, cmdChar: null, telChar: null, connected: false, writing: false, pending: false, pendingStop: false, pendingCenter: false, lastTx: 0 };
+  const onlineTx = { sending: false, pending: false, pendingStop: false, pendingCenter: false };
   const gyro = { active: false, gotEvent: false, zero: 0, raw: 0 };
   let isRotated = false, audioCtx = null, toastTimer = null, lastMoveVibe = 0;
   let recorder = null, recChunks = [], recStart = 0, recTimer = null;
@@ -986,10 +1118,20 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
     cfg.camEnabled = !!on;
     saveCfg();
     applyCamAndViewUI();
+    if (cfg.appMode === 'online') {
+      if (cfg.camEnabled && cfg.onlineUrl) {
+        img.crossOrigin = 'anonymous';
+        img.src = cfg.onlineUrl + '/stream?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+      } else {
+        img.removeAttribute('src');
+      }
+      return;
+    }
     if (syncBackend) {
       try { await fetch('/cam?on=' + (cfg.camEnabled ? 1 : 0), { cache: 'no-store' }); } catch (_) {}
     }
     if (cfg.camEnabled) {
+      img.removeAttribute('crossorigin');
       img.src = '/stream?t=' + Date.now();
     } else {
       img.removeAttribute('src');
@@ -1053,6 +1195,33 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
 
   // ---------- Camera Status Poll & Wake ----------
   async function pollCam() {
+    if (cfg.appMode === 'online') {
+      if (!cfg.onlineUrl) {
+        $('camLed').classList.remove('on');
+        $('camTxt').textContent = 'NO URL';
+        return;
+      }
+      try {
+        const url = cfg.onlineUrl + '/health?pin=' + encodeURIComponent(cfg.onlinePin || '1234');
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) {
+          $('camLed').classList.remove('on');
+          $('camTxt').textContent = 'PIN ERR';
+          return;
+        }
+        const h = await r.json();
+        const c = h.camera || {};
+        const rel = h.relay || {};
+        $('camLed').classList.toggle('on', !!c.connected);
+        $('camTxt').textContent = c.connected ? (Number(c.fps || 0).toFixed(1) + ' FPS') : 'RELAY WAIT';
+        setBleUI(true, rel.esp_online ? 'ONLINE' : 'RELAY');
+        if (c.connected || (c.frames || 0) > 0) videoWait.classList.add('hidden');
+      } catch (_) {
+        $('camLed').classList.remove('on');
+        $('camTxt').textContent = 'OFFLINE';
+      }
+      return;
+    }
     if (!cfg.camEnabled) {
       $('camLed').classList.remove('on');
       $('camTxt').textContent = 'CAM OFF';
@@ -1072,14 +1241,24 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
       $('camTxt').textContent = 'OFFLINE';
     }
   }
-  setInterval(pollCam, 900);
+  setInterval(pollCam, 1100);
 
   async function wakeCamera() {
     tick(14, 600);
+    if (cfg.appMode === 'online' && cfg.onlineUrl) {
+      try {
+        await fetch(cfg.onlineUrl + '/wake?pin=' + encodeURIComponent(cfg.onlinePin || '1234'), { cache: 'no-store' });
+      } catch (_) {}
+      img.crossOrigin = 'anonymous';
+      img.src = cfg.onlineUrl + '/stream?pin=' + encodeURIComponent(cfg.onlinePin || '1234') + '&t=' + Date.now();
+      showToast('Online relay wake sent', 1800);
+      return;
+    }
     if (!cfg.camEnabled) {
       await setCamEnabled(true, true);
     } else {
       try { await fetch('/wake', { cache: 'no-store' }); } catch (_) {}
+      img.removeAttribute('crossorigin');
       img.src = '/stream?t=' + Date.now();
     }
     showToast('Camera wake sent (20 36 01)', 1800);
@@ -1134,6 +1313,15 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
 
   async function connectBLE() {
     tick(18, 620);
+    if (cfg.appMode === 'online') {
+      pollCam();
+      showToast('Checking Online Relay...', 1500);
+      return;
+    }
+    if (cfg.appMode === 'wifi_lr' && nativeBridge && typeof nativeBridge.probeWifi === 'function') {
+      nativeBridge.probeWifi();
+      return;
+    }
     if (nativeBridge) {
       nativeBridge.connect();
       return;
@@ -1173,9 +1361,54 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
   }
   $('btnBle').addEventListener('click', connectBLE);
 
+  async function sendOnlineCommand(xOut, yOut, spd, flags, panOut, tiltOut, stopAll, centerCam) {
+    if (!cfg.onlineUrl) return;
+    if (onlineTx.sending) {
+      onlineTx.pending = true;
+      if (stopAll) onlineTx.pendingStop = true;
+      if (centerCam) onlineTx.pendingCenter = true;
+      return;
+    }
+    onlineTx.sending = true;
+    const smoke = (flags & 1) ? 1 : 0;
+    const stop = (flags & 2) ? 1 : 0;
+    const ctr = (flags & 4) ? 1 : 0;
+    const url =
+      cfg.onlineUrl +
+      '/cmd?pin=' + encodeURIComponent(cfg.onlinePin || '1234') +
+      '&x=' + xOut +
+      '&y=' + yOut +
+      '&spd=' + spd +
+      '&smoke=' + smoke +
+      '&stop=' + stop +
+      '&center=' + ctr +
+      '&pan=' + panOut +
+      '&tilt=' + tiltOut;
+    try {
+      const r = await fetch(url, { method: 'GET', cache: 'no-store' });
+      ble.lastTx = performance.now();
+      if (r.ok) {
+        const j = await r.json();
+        updateMotorsUI(j.l || 0, j.r || 0);
+        if (typeof j.smoke !== 'undefined') syncSmokeUI(!!j.smoke);
+        setBleUI(true, j.esp_online ? 'ONLINE' : 'RELAY');
+      }
+    } catch (_) {
+    } finally {
+      onlineTx.sending = false;
+      if (onlineTx.pending) {
+        const pS = onlineTx.pendingStop;
+        const pC = onlineTx.pendingCenter;
+        onlineTx.pending = false; onlineTx.pendingStop = false; onlineTx.pendingCenter = false;
+        sendBlePacket(pS, pC);
+      }
+    }
+  }
+
   async function sendBlePacket(stopAll = false, centerCam = false) {
-    if (!ble.connected || (!nativeBridge && !ble.cmdChar)) return;
-    if (ble.writing) {
+    const isOnline = cfg.appMode === 'online';
+    if (!isOnline && (!ble.connected || (!nativeBridge && !ble.cmdChar))) return;
+    if (!isOnline && ble.writing) {
       ble.pending = true;
       if (stopAll) ble.pendingStop = true;
       if (centerCam) ble.pendingCenter = true;
@@ -1190,6 +1423,11 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
     const rawTilt = Math.max(15, Math.min(165, Math.round(state.tilt)));
     const panOut  = centerCam ? 90 : (cfg.invPan ? (180 - rawPan) : rawPan);
     const tiltOut = centerCam ? 90 : (cfg.invTilt ? (180 - rawTilt) : rawTilt);
+
+    if (isOnline) {
+      sendOnlineCommand(xOut, yOut, spd, flags, panOut, tiltOut, stopAll, centerCam);
+      return;
+    }
 
     if (nativeBridge) {
       nativeBridge.sendCommand(xOut, yOut, spd, flags, panOut, tiltOut);
@@ -1225,10 +1463,12 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
   }
 
   setInterval(() => {
-    if (!ble.connected) return;
+    if (!ble.connected && cfg.appMode !== 'online') return;
     const now = performance.now();
     const moving = Math.abs(state.x) > 0.02 || Math.abs(state.y) > 0.02;
-    if ((moving && now - ble.lastTx >= 48) || (now - ble.lastTx >= 200)) {
+    const idleGap = cfg.appMode === 'online' ? 350 : 200;
+    const moveGap = cfg.appMode === 'online' ? 75 : 48;
+    if ((moving && now - ble.lastTx >= moveGap) || (now - ble.lastTx >= idleGap)) {
       sendBlePacket(false, false);
     }
   }, 25);
@@ -1365,8 +1605,100 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
     $('chkUp').checked = cfg.upscale2x;
     $('chkMir').checked = cfg.mirrored;
     $('chassis').classList.toggle('swapped', cfg.swap);
+    $('cfgStaSsid').value = cfg.staSsid || '';
+    $('cfgCarId').value = cfg.carId || 'rc1-car';
+    $('cfgCarPin').value = cfg.carPin || '1234';
+    $('inpOnlineUrl').value = cfg.onlineUrl || '';
+    $('inpOnlinePin').value = cfg.onlinePin || '1234';
     applyCamAndViewUI();
   }
+
+  // ---------- 3-Mode Launch & Home Wi-Fi NVS Setup ----------
+  const modeGate = $('modeGate');
+  function enterLaunchMode(modeName, closeGate = true) {
+    cfg.appMode = modeName;
+    saveCfg();
+    document.body.classList.remove('launch-fpv', 'launch-wifi_lr', 'launch-online');
+    document.body.classList.add('launch-' + modeName);
+
+    const lblMap = { fpv: 'MODE: FPV', wifi_lr: 'MODE: WI-FI', online: 'MODE: ONLINE' };
+    $('btnModeGate').textContent = lblMap[modeName] || 'MODE';
+
+    document.querySelectorAll('.mode-card').forEach(c => c.classList.toggle('active', c.dataset.launch === modeName));
+
+    if (nativeBridge && typeof nativeBridge.setAppMode === 'function') {
+      nativeBridge.setAppMode(modeName);
+    }
+
+    if (modeName === 'online') {
+      cfg.onlineUrl = ($('inpOnlineUrl').value || cfg.onlineUrl || '').trim().replace(/\/+$/, '');
+      cfg.onlinePin = ($('inpOnlinePin').value || cfg.onlinePin || '1234').trim() || '1234';
+      saveCfg();
+      if (!cfg.onlineUrl) {
+        showToast('Enter Cloudflare Tunnel URL (https://...trycloudflare.com)');
+        return;
+      }
+      setBleUI(true, 'RELAY');
+      setCamEnabled(true, false);
+      videoWait.querySelector('strong').textContent = 'ONLINE RELAY FEED';
+      videoWait.querySelector('span').textContent = 'Connecting to ' + cfg.onlineUrl + ' ...';
+      pollCam();
+    } else if (modeName === 'wifi_lr') {
+      setBleUI(false, 'WIFI AP');
+      setCamEnabled(false, true);
+    } else {
+      setBleUI(false, 'CONNECT CAR');
+      videoWait.querySelector('strong').textContent = 'GX_W3666 FPV FEED';
+      videoWait.querySelector('span').textContent = 'Waiting for UDP stream from 192.168.18.1:7070...';
+      setCamEnabled(true, true);
+    }
+
+    if (closeGate) modeGate.classList.remove('open');
+    tick(18, 600);
+  }
+
+  $('btnModeGate').addEventListener('click', () => {
+    resetAll(); pushNow(false);
+    $('inpOnlineUrl').value = cfg.onlineUrl || '';
+    $('inpOnlinePin').value = cfg.onlinePin || '1234';
+    modeGate.classList.add('open');
+    tick(14, 540);
+  });
+  $('btnOpenModeFromSet').addEventListener('click', () => {
+    $('modalBg').classList.remove('open');
+    modeGate.classList.add('open');
+  });
+  $('btnCloseGate').addEventListener('click', () => modeGate.classList.remove('open'));
+  $('cardFpv').addEventListener('click', () => enterLaunchMode('fpv', true));
+  $('cardWifi').addEventListener('click', () => enterLaunchMode('wifi_lr', true));
+  $('btnLaunchOnline').addEventListener('click', e => {
+    e.stopPropagation();
+    enterLaunchMode('online', true);
+  });
+
+  $('btnPushWifiCfg').addEventListener('click', async () => {
+    const ssid = $('cfgStaSsid').value.trim();
+    const pass = $('cfgStaPass').value;
+    const carId = $('cfgCarId').value.trim() || 'rc1-car';
+    const pin = $('cfgCarPin').value.trim() || '1234';
+    cfg.staSsid = ssid; cfg.carId = carId; cfg.carPin = pin;
+    saveCfg();
+    tick(18, 640);
+    if (nativeBridge && typeof nativeBridge.sendWifiConfig === 'function') {
+      nativeBridge.sendWifiConfig(ssid, pass, carId, pin);
+      return;
+    }
+    try {
+      const r = await fetch('http://192.168.4.1/wifi-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ssid, pass, carId, pin })
+      });
+      showToast(r.ok ? 'Home Wi-Fi saved to ESP32' : 'ESP32 rejected Wi-Fi config');
+    } catch (_) {
+      showToast('Connect BLE or RC-Car-ESP32 Wi-Fi first');
+    }
+  });
 
   function applyMode(m) {
     cfg.mode = m; saveCfg(); resetAll();
@@ -1676,8 +2008,8 @@ input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
   }
 
   syncSettingsUI();
-  setCamEnabled(cfg.camEnabled, !cfg.camEnabled);
   applyMode(cfg.mode);
+  enterLaunchMode(cfg.appMode || 'fpv', false);
   pollCam();
 })();
 </script>
