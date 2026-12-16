@@ -1,2233 +1,2376 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0b0c0f">
-<title>RC-1 FPV Cockpit</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#06070a" />
+<title>RC-1 Cockpit</title>
 <style>
-:root{
-  --bg:#090a0d;
-  --text:#e6e8ec;
-  --muted:#7d8594;
-  --accent:#f59e0b;
-  --smoke:#38bdf8;
-  --ok:#22c55e;
-  --danger:#ef4444;
-  --outline-alpha:0.28;
-  --vid-fit:cover;
-}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
-html,body{
-  margin:0;padding:0;width:100%;height:100%;overflow:hidden;
-  background:#08090c;color:var(--text);
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  touch-action:none;
-}
+  :root {
+    --bg: #06070a;
+    --glass: rgba(14, 17, 24, 0.62);
+    --border: rgba(255, 255, 255, 0.10);
+    --border-hi: rgba(255, 255, 255, 0.22);
+    --text: #f4f6fb;
+    --muted: #8b94a8;
+    --amber: #f59e0b;
+    --amber-glow: rgba(245, 158, 11, 0.28);
+    --emerald: #10b981;
+    --emerald-glow: rgba(16, 185, 129, 0.26);
+    --blue: #38bdf8;
+    --blue-glow: rgba(56, 189, 248, 0.26);
+    --purple: #a855f7;
+    --purple-glow: rgba(168, 85, 247, 0.34);
+    --red: #ef4444;
+    --red-glow: rgba(239, 68, 68, 0.38);
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-r: env(safe-area-inset-right, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-l: env(safe-area-inset-left, 0px);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  }
 
-/* Always-Horizontal Stage */
-#stage{
-  position:fixed;top:0;left:0;transform-origin:0 0;
-  overflow:hidden;
-  background:radial-gradient(circle at 50% 0%,#222630 0%,#111318 52%,#090a0d 100%);
-}
-/* Solid micro-grip matte texture (visible in CAM OFF / DECK / MINI) */
-#stage::before{
-  content:"";position:absolute;inset:0;pointer-events:none;opacity:.22;z-index:0;
-  background-image:
-    radial-gradient(rgba(255,255,255,.08) 1px, transparent 1px),
-    radial-gradient(rgba(0,0,0,.55) 1px, transparent 1px);
-  background-size:6px 6px;
-  background-position:0 0,3px 3px;
-}
-body.cam-on.view-fpv #stage{background:#050608;}
-body.cam-on.view-fpv #stage::before{display:none;}
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
 
-/* Video Canvas & Wait Overlay */
-#viewCanvas{display:block;background:#050608;}
-body.cam-off #viewCanvas,
-body.cam-off #videoWait{display:none!important;}
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    touch-action: none;
+  }
 
-/* FPV Full-Screen Video */
-body.cam-on.view-fpv #viewCanvas{
-  position:absolute;inset:0;width:100%;height:100%;
-  object-fit:var(--vid-fit);z-index:1;
-}
-.video-wait{
-  position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:6px;pointer-events:none;
-  color:var(--muted);font-size:12px;letter-spacing:.1em;text-shadow:0 2px 8px #000;
-}
-.video-wait strong{color:var(--text);font-size:14px;letter-spacing:.16em;}
-.video-wait.hidden{display:none;}
+  button, input {
+    font-family: inherit;
+    color: inherit;
+    outline: none;
+  }
 
-/* HUD Shell */
-.hud{
-  position:relative;z-index:10;width:100%;height:100%;
-  display:flex;flex-direction:column;justify-content:space-between;
-  padding:8px 12px;gap:8px;pointer-events:none;
-}
+  .hidden { display: none !important; }
 
-/* Top Slim Bar */
-.topbar{
-  pointer-events:auto;
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-  padding:5px 10px;border-radius:13px;
-  background:linear-gradient(180deg,#1f232b,#14161c);
-  border:1px solid #2b303a;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 6px 16px rgba(0,0,0,.55);
-}
-body.cam-on.view-fpv .topbar{
-  background:rgba(10,12,16,.28);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-  border:1px solid rgba(255,255,255,.14);
-}
-.hud-group{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:nowrap;}
-.cam-pill{
-  display:flex;align-items:center;gap:5px;padding:4px 8px;border-radius:8px;
-  background:rgba(8,9,12,.72);border:1px solid rgba(255,255,255,.1);
-  font-size:10px;font-weight:800;color:#d6dbe3;font-variant-numeric:tabular-nums;
-  cursor:pointer;white-space:nowrap;
-}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--danger);box-shadow:0 0 8px var(--danger);flex-shrink:0;}
-.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok);}
-.dot.ble{background:#64748b;box-shadow:none;}
-.dot.ble.on{background:#38bdf8;box-shadow:0 0 9px #38bdf8;}
+  /* ==================== SCREEN 1: MAIN MENU ==================== */
+  #screenMenu {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: max(16px, var(--safe-t)) max(26px, var(--safe-r)) max(18px, var(--safe-b)) max(26px, var(--safe-l));
+    background:
+      radial-gradient(60% 70% at 18% 15%, rgba(245, 158, 11, 0.11), transparent 65%),
+      radial-gradient(55% 65% at 85% 20%, rgba(56, 189, 248, 0.11), transparent 65%),
+      radial-gradient(50% 60% at 50% 95%, rgba(16, 185, 129, 0.08), transparent 65%),
+      var(--bg);
+    z-index: 30;
+  }
 
-/* Compact L/R Motor Bars */
-.motors-hud{display:flex;align-items:center;gap:8px;}
-.m-bar{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#b8c0ce;font-variant-numeric:tabular-nums;}
-.m-bar span:last-child{width:28px;text-align:right;}
-.track{
-  width:38px;height:5px;border-radius:3px;background:#08090c;
-  border:1px solid rgba(255,255,255,.1);position:relative;overflow:hidden;
-}
-.fill{position:absolute;top:0;bottom:0;left:50%;width:0;background:var(--accent);transition:width .05s,left .05s;}
+  .menu-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
 
-/* Buttons */
-.hud-btn{
-  appearance:none;border:1px solid #343a47;border-radius:8px;
-  background:linear-gradient(180deg,#292e39,#161920);
-  color:var(--text);font-size:10px;font-weight:800;letter-spacing:.06em;
-  padding:5px 9px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 6px rgba(0,0,0,.45);
-  white-space:nowrap;
-}
-.hud-btn:active{transform:translateY(1px);}
-body.cam-on.view-fpv .hud-btn{
-  background:rgba(12,14,19,.32);border-color:rgba(255,255,255,.18);box-shadow:none;
-}
-.hud-btn.ble-ok{border-color:#0284c7!important;background:linear-gradient(180deg,#0c4a6e,#082f49)!important;color:#e0f2fe;}
-.hud-btn.cam-active{border-color:rgba(34,197,94,.55)!important;color:#bbf7d0;}
-.hud-btn.rec{border-color:#991b1b!important;background:linear-gradient(180deg,#dc2626,#7f1d1d)!important;color:#fff;}
-.rec-dot{width:7px;height:7px;border-radius:50%;background:#fff;display:none;}
-.hud-btn.rec .rec-dot{display:inline-block;animation:pulse 1s infinite;}
-@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.25;}}
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: var(--text);
+  }
 
-body.cam-off #btnView,
-body.cam-off #btnSnap,
-body.cam-off #btnRec{display:none;}
+  .brand-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 14px var(--amber);
+  }
 
-/* Floating MINI Monitor (Top-Center when view-mini) */
-#miniMonitor{
-  display:none;position:absolute;top:48px;left:50%;transform:translateX(-50%);
-  width:clamp(165px,28vw,250px);aspect-ratio:4/3;z-index:15;
-  border-radius:14px;overflow:hidden;cursor:pointer;pointer-events:auto;
-  background:#050608;border:1.5px solid #353b48;
-  box-shadow:0 12px 28px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.06);
-}
-body.cam-on.view-mini #miniMonitor{display:flex;align-items:center;justify-content:center;}
-#miniMonitor #viewCanvas{width:100%;height:100%;object-fit:var(--vid-fit);}
-.mini-badge{
-  position:absolute;bottom:5px;right:7px;font-size:9px;font-weight:800;letter-spacing:.1em;
-  padding:2px 6px;border-radius:5px;background:rgba(0,0,0,.65);color:var(--accent);pointer-events:none;
-}
+  .menu-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
 
-/* Main Transmitter Chassis */
-.chassis{
-  flex:1;min-height:0;display:flex;align-items:stretch;gap:10px;
-  padding:8px 10px;border-radius:22px;pointer-events:none;
-  background:linear-gradient(165deg,#1d2027 0%,#13151a 55%,#0e1014 100%);
-  border:1.5px solid #2b303a;
-  box-shadow:inset 0 2px 1px rgba(255,255,255,.07),inset 0 -8px 20px rgba(0,0,0,.85),0 14px 30px rgba(0,0,0,.8);
-}
-.chassis.swapped{flex-direction:row-reverse;}
-body.cam-on.view-fpv .chassis{
-  background:transparent;border:none;box-shadow:none;padding:0 2px;
-}
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  }
 
-/* Side Control Decks */
-.ctrl-zone{
-  flex:1;min-width:0;position:relative;pointer-events:auto;
-  border-radius:18px;padding:8px;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;
-  background:radial-gradient(circle at 50% 50%,#14171d 0%,#0c0e12 100%);
-  border:1px solid #232731;
-  box-shadow:inset 0 6px 18px rgba(0,0,0,.78);
-}
-.zone-tag{
-  position:absolute;top:8px;font-size:9.5px;font-weight:800;letter-spacing:.16em;
-  color:#687080;text-transform:uppercase;pointer-events:none;
-}
-body.cam-on.view-fpv .ctrl-zone{
-  flex:0 0 clamp(160px,26%,225px);
-  background:transparent;border:none;box-shadow:none;padding:4px;
-}
-body.cam-on.view-fpv .zone-tag{display:none;}
+  .icon-btn:active {
+    transform: scale(0.92);
+    background: rgba(255, 255, 255, 0.14);
+    border-color: var(--border-hi);
+  }
 
-/* Center Column (Solid Console in CAM OFF / MINI, Framed Monitor in DECK, Hidden spacer in FPV) */
-.center-col{
-  width:clamp(166px,25%,218px);flex-shrink:0;pointer-events:auto;
-  display:flex;flex-direction:column;justify-content:space-between;gap:7px;
-  padding:10px;border-radius:16px;position:relative;
-  background:linear-gradient(180deg,#181b21 0%,#101216 100%);
-  border:1px solid #2c313c;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -4px 12px rgba(0,0,0,.8),0 8px 18px rgba(0,0,0,.6);
-}
-body.cam-on.view-deck .center-col{
-  width:clamp(240px,40%,380px);
-}
-body.cam-on.view-fpv .center-col{
-  flex:1;width:auto;background:transparent;border:none;box-shadow:none;padding:0;
-  justify-content:flex-end;align-items:center;pointer-events:none;
-}
-.screw{
-  position:absolute;width:5px;height:5px;border-radius:50%;
-  background:radial-gradient(circle at 35% 35%,#555d6d,#1b1e24 70%);
-}
-.s-tl{top:6px;left:6px;}.s-tr{top:6px;right:6px;}.s-bl{bottom:6px;left:6px;}.s-br{bottom:6px;right:6px;}
-body.cam-on.view-fpv .screw{display:none;}
+  .icon-btn svg {
+    width: 19px;
+    height: 19px;
+    stroke: var(--text);
+    fill: none;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 
-/* Center Hardware Telemetry / Deck Monitor */
-.hw-console-head{display:flex;flex-direction:column;gap:6px;}
-body.cam-on.view-fpv .hw-console-head,
-body.cam-on.view-deck .hw-console-head{display:none;}
+  .icon-btn.danger-dot {
+    border-color: rgba(239, 68, 68, 0.45);
+    background: rgba(239, 68, 68, 0.14);
+  }
 
-.con-title{
-  display:flex;align-items:center;justify-content:space-between;
-  font-size:10px;font-weight:800;letter-spacing:.14em;color:#9ea6b5;padding:0 2px;
-}
-.spd-pill{
-  font-size:10px;font-weight:800;color:var(--accent);
-  background:#0a0b0e;border:1px solid #2b303a;border-radius:6px;padding:2px 6px;
-}
-.hw-screen{
-  padding:7px 9px;border-radius:10px;background:#07080b;border:1px solid #242832;
-  box-shadow:inset 0 4px 10px rgba(0,0,0,.95);display:flex;flex-direction:column;gap:5px;
-}
-.hw-meter{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:700;color:#8c94a3;font-variant-numeric:tabular-nums;}
-.hw-meter span:last-child{width:32px;text-align:right;color:#d6dbe3;}
-.hw-track{flex:1;height:5px;border-radius:3px;background:#13161c;position:relative;overflow:hidden;}
+  .menu-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(14px, 2.8vw, 28px);
+    align-items: center;
+    max-width: 780px;
+    width: 100%;
+    margin: 0 auto;
+  }
 
-#deckMonitor{
-  display:none;flex:1;min-height:0;border-radius:12px;overflow:hidden;position:relative;
-  background:#050608;border:1.5px solid #2e3440;box-shadow:inset 0 4px 14px rgba(0,0,0,.95);
-}
-body.cam-on.view-deck #deckMonitor{display:flex;align-items:center;justify-content:center;}
-#deckMonitor #viewCanvas{width:100%;height:100%;object-fit:var(--vid-fit);}
+  .mode-btn {
+    position: relative;
+    height: clamp(150px, 50vh, 218px);
+    width: 100%;
+    border-radius: 26px;
+    border: 1px solid var(--border);
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015));
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px 12px;
+    cursor: pointer;
+    overflow: hidden;
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    transition: transform 0.16s cubic-bezier(.2,.8,.2,1), border-color 0.2s ease;
+  }
 
-/* Quick Mode / Smoke / Stop Dock inside Center Column */
-.console-controls{
-  display:flex;flex-direction:column;gap:6px;width:100%;pointer-events:auto;
-}
-body.cam-on.view-fpv .console-controls{
-  flex-direction:row;width:auto;align-items:center;justify-content:center;gap:7px;
-  padding:5px 9px;border-radius:13px;
-  background:rgba(10,12,16,.28);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-  border:1px solid rgba(255,255,255,.15);
-}
-.seg-group{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;}
-body.cam-on.view-fpv .seg-group{display:flex;gap:4px;}
-.seg-btn{
-  border:1px solid #2b303a;border-radius:8px;padding:6px 4px;
-  background:linear-gradient(180deg,#232730,#16181e);
-  color:#8d96a6;font-size:9px;font-weight:800;letter-spacing:.05em;cursor:pointer;
-}
-body.cam-on.view-fpv .seg-btn{
-  background:rgba(12,14,19,.24);border-color:rgba(255,255,255,.16);color:#cfd4dc;padding:5px 8px;
-}
-.seg-btn.active{
-  background:linear-gradient(180deg,#fbbf24,#d97706)!important;color:#0f1014!important;
-  border-color:#f59e0b!important;box-shadow:0 0 10px rgba(245,158,11,.35);
-}
-.action-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
-body.cam-on.view-fpv .action-pair{display:flex;gap:6px;}
-.smoke-btn{
-  border:1.5px solid #333a48;border-radius:9px;padding:7px 8px;
-  background:linear-gradient(180deg,#282d37,#161920);color:#b8c0cd;
-  font-size:10px;font-weight:800;letter-spacing:.1em;cursor:pointer;
-  display:flex;align-items:center;justify-content:center;gap:6px;
-}
-body.cam-on.view-fpv .smoke-btn{
-  background:rgba(12,14,19,.28);border-color:rgba(255,255,255,.2);padding:5px 10px;
-}
-.smoke-dot{width:7px;height:7px;border-radius:50%;background:#475569;}
-.smoke-btn.on{
-  border-color:var(--smoke)!important;color:#e0f2fe!important;
-  background:linear-gradient(180deg,#163246,#0d1d29)!important;
-  box-shadow:0 0 12px rgba(56,189,248,.38);
-}
-.smoke-btn.on .smoke-dot{background:var(--smoke);box-shadow:0 0 9px var(--smoke);}
-.stop-btn{
-  border:1.5px solid #7f1d1d;border-radius:9px;padding:7px 10px;
-  background:linear-gradient(180deg,#dc2626,#991b1b);color:#fff;
-  font-size:10.5px;font-weight:900;letter-spacing:.14em;cursor:pointer;
-  box-shadow:0 4px 10px rgba(220,38,38,.38);
-}
-body.cam-on.view-fpv .stop-btn{padding:5px 14px;}
-.stop-btn:active{transform:translateY(1px);}
+  .mode-btn::before {
+    content: "";
+    position: absolute;
+    inset: -30% 10% auto 10%;
+    height: 55%;
+    border-radius: 50%;
+    filter: blur(28px);
+    opacity: 0.42;
+    pointer-events: none;
+  }
 
-/* Control Modes */
-.ctrl{display:none;width:100%;height:100%;align-items:center;justify-content:center;}
-.ctrl.active{display:flex;}
+  .mode-btn.fpv::before { background: var(--amber); }
+  .mode-btn.lr::before { background: var(--emerald); }
+  .mode-btn.online::before { background: var(--blue); }
 
-/* 1. 3D Gimbals (Solid Matte vs Glass-Outline FPV) */
-.gimbal{
-  position:relative;width:min(100%,196px);aspect-ratio:1/1;max-height:86%;
-  border-radius:50%;
-  background:radial-gradient(circle at 50% 42%,#12141a 0%,#060709 80%);
-  border:2.5px solid #2c323e;
-  box-shadow:inset 0 12px 24px rgba(0,0,0,.95),0 2px 0 rgba(255,255,255,.06);
-  display:flex;align-items:center;justify-content:center;
-}
-.groove-v{position:absolute;width:22px;height:74%;border-radius:11px;background:linear-gradient(90deg,#040507,#0f1116 50%,#040507);border:1px solid #1e222b;}
-.groove-h{position:absolute;height:22px;width:74%;border-radius:11px;background:linear-gradient(180deg,#040507,#0f1116 50%,#040507);border:1px solid #1e222b;}
-.ax-lbl{position:absolute;font-size:8.5px;font-weight:800;letter-spacing:.12em;color:#555d6e;pointer-events:none;}
-.ax-t{top:9px;}.ax-b{bottom:9px;}.ax-l{left:10px;}.ax-r{right:10px;}
-.stick-cap{
-  position:relative;z-index:2;width:44%;height:44%;border-radius:50%;
-  background:radial-gradient(circle at 35% 28%,#4b5363 0%,#232730 44%,#13151a 80%,#0c0d10 100%);
-  border:2px solid #454d5e;
-  box-shadow:inset 0 3px 5px rgba(255,255,255,.16),inset 0 -6px 12px rgba(0,0,0,.9),0 10px 20px rgba(0,0,0,.9);
-  transition:transform .09s ease-out,border-color .1s;
-}
-.stick-cap.dragging{transition:none;border-color:var(--accent);}
-.stick-cap::before{
-  content:"";position:absolute;inset:15%;border-radius:50%;
-  background:repeating-radial-gradient(circle at 50% 50%,#121419 0,#121419 2px,#1f232c 2px,#1f232c 4px);
-  border:1px solid rgba(255,255,255,.08);
-}
-.stick-cap::after{
-  content:"";position:absolute;top:50%;left:50%;width:8px;height:8px;
-  transform:translate(-50%,-50%);border-radius:50%;background:#5b6476;
-}
-.stick-cap.dragging::after{background:var(--accent);box-shadow:0 0 10px var(--accent);}
+  .mode-btn:active {
+    transform: scale(0.95);
+    border-color: var(--border-hi);
+  }
 
-/* Glass-Outline FPV Overrides for Gimbals */
-body.cam-on.view-fpv .gimbal{
-  background:rgba(10,12,16,.16);
-  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  border:1.5px solid rgba(255,255,255,var(--outline-alpha));
-  box-shadow:none;
-}
-body.cam-on.view-fpv .groove-v,
-body.cam-on.view-fpv .groove-h{
-  background:transparent;border:1px dashed rgba(255,255,255,.15);
-}
-body.cam-on.view-fpv .ax-lbl{color:rgba(255,255,255,.45);}
-body.cam-on.view-fpv .stick-cap{
-  background:rgba(10,12,16,.22);
-  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  border:1.5px solid rgba(255,255,255,.35);
-  box-shadow:none;
-}
-body.cam-on.view-fpv .stick-cap::before{display:none;}
-body.cam-on.view-fpv .stick-cap.dragging{
-  border-color:var(--accent);background:rgba(245,158,11,.14);
-  box-shadow:0 0 14px rgba(245,158,11,.32);
-}
+  .mode-icon {
+    position: relative;
+    width: clamp(50px, 14vh, 62px);
+    height: clamp(50px, 14vh, 62px);
+    border-radius: 18px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+  }
 
-/* 2. 3D Lever + Steering Wheel */
-.lever-rail{
-  position:relative;width:76px;height:min(82%,196px);border-radius:18px;
-  background:linear-gradient(90deg,#07080a,#12151c 50%,#07080a);
-  border:2px solid #2d323e;box-shadow:inset 0 8px 16px rgba(0,0,0,.95);
-  display:flex;align-items:center;justify-content:center;
-}
-.lever-mid{position:absolute;left:10px;right:10px;height:2px;background:#2a303c;}
-.lever-thumb{
-  position:relative;z-index:2;width:62px;height:42px;border-radius:12px;
-  background:linear-gradient(180deg,#444b5a 0%,#20242c 55%,#14161c 100%);
-  border:1.5px solid #4e5668;box-shadow:inset 0 2px 2px rgba(255,255,255,.18),0 8px 16px rgba(0,0,0,.92);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  transition:transform .09s ease-out;
-}
-.lever-thumb.dragging{transition:none;border-color:var(--accent);}
-.grip{width:28px;height:2px;border-radius:2px;background:#0c0d11;box-shadow:0 1px 0 rgba(255,255,255,.15);}
+  .mode-btn.fpv .mode-icon {
+    color: var(--amber);
+    box-shadow: 0 8px 24px var(--amber-glow);
+    border-color: rgba(245, 158, 11, 0.34);
+  }
 
-.wheel-wrap{width:min(100%,188px);aspect-ratio:1/1;max-height:86%;display:flex;align-items:center;justify-content:center;}
-.wheel{
-  width:100%;height:100%;border-radius:50%;position:relative;border:17px solid #1e2129;
-  box-shadow:inset 0 4px 8px rgba(255,255,255,.12),inset 0 -5px 10px rgba(0,0,0,.92),0 10px 22px rgba(0,0,0,.9),0 0 0 2px #323845;
-  transition:transform .14s ease-out;
-}
-.wheel.dragging{transition:none;}
-.wheel-mark{position:absolute;top:-18px;left:50%;transform:translateX(-50%);width:9px;height:17px;border-radius:3px;background:var(--accent);}
-.spoke-h{position:absolute;top:50%;left:0;right:0;height:14px;transform:translateY(-50%);background:linear-gradient(180deg,#303642,#16191f);}
-.spoke-v{position:absolute;top:50%;left:50%;width:14px;height:50%;transform:translateX(-50%);background:linear-gradient(90deg,#2d323e,#16191f);}
-.wheel-hub{
-  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;
-  background:radial-gradient(circle at 35% 30%,#3d4352,#16181e 75%);border:2px solid #414857;
-  display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:800;letter-spacing:.1em;color:#aeb5c2;
-}
+  .mode-btn.lr .mode-icon {
+    color: var(--emerald);
+    box-shadow: 0 8px 24px var(--emerald-glow);
+    border-color: rgba(16, 185, 129, 0.34);
+  }
 
-/* Glass-Outline FPV Overrides for Lever & Wheel */
-body.cam-on.view-fpv .lever-rail{
-  background:rgba(10,12,16,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  border:1.5px solid rgba(255,255,255,var(--outline-alpha));box-shadow:none;
-}
-body.cam-on.view-fpv .lever-mid{background:rgba(255,255,255,.18);}
-body.cam-on.view-fpv .lever-thumb{
-  background:rgba(10,12,16,.24);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  border:1.5px solid rgba(255,255,255,.35);box-shadow:none;
-}
-body.cam-on.view-fpv .lever-thumb.dragging{border-color:var(--accent);background:rgba(245,158,11,.15);}
-body.cam-on.view-fpv .grip{background:rgba(255,255,255,.35);box-shadow:none;}
-body.cam-on.view-fpv .wheel{
-  border:2px solid rgba(255,255,255,var(--outline-alpha));
-  background:rgba(10,12,16,.14);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  box-shadow:none;
-}
-body.cam-on.view-fpv .wheel.dragging{border-color:var(--accent);}
-body.cam-on.view-fpv .wheel-mark{top:-10px;height:14px;}
-body.cam-on.view-fpv .spoke-h,
-body.cam-on.view-fpv .spoke-v{background:rgba(255,255,255,.16);height:2px;}
-body.cam-on.view-fpv .spoke-v{width:2px;height:50%;}
-body.cam-on.view-fpv .wheel-hub{
-  background:rgba(10,12,16,.24);border:1.5px solid rgba(255,255,255,.28);color:#e6e8ec;
-}
+  .mode-btn.online .mode-icon {
+    color: var(--blue);
+    box-shadow: 0 8px 24px var(--blue-glow);
+    border-color: rgba(56, 189, 248, 0.34);
+  }
 
-/* 3. Gyro Tilt Gauge */
-.gyro-card{width:94%;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;}
-.horizon{
-  width:88px;height:88px;border-radius:50%;position:relative;overflow:hidden;
-  background:#090b0f;border:2px solid #323846;box-shadow:inset 0 4px 12px rgba(0,0,0,.9);
-}
-body.cam-on.view-fpv .horizon{
-  background:rgba(10,12,16,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  border:1.5px solid rgba(255,255,255,var(--outline-alpha));box-shadow:none;
-}
-.horizon-bar{
-  position:absolute;top:50%;left:12%;right:12%;height:4px;border-radius:2px;
-  background:var(--accent);box-shadow:0 0 10px rgba(245,158,11,.75);transform-origin:center;
-}
-.gyro-deg{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;}
+  .mode-icon svg {
+    width: 28px;
+    height: 28px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 
-/* 4. Tactile 3D Pads */
-.pad-col{display:flex;flex-direction:column;gap:10px;width:86%;height:78%;}
-.pad-row{display:flex;gap:10px;width:96%;height:52%;}
-.pad-btn{
-  flex:1;border-radius:14px;border:1.5px solid #353b48;
-  background:linear-gradient(180deg,#2c313c,#14171d);
-  color:#dce0e8;font-size:11px;font-weight:800;letter-spacing:.1em;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  box-shadow:inset 0 2px 1px rgba(255,255,255,.1),0 6px 14px rgba(0,0,0,.8);
-}
-.pad-btn .arr{font-size:18px;line-height:1;color:#9ea6b5;}
-.pad-btn.pressed{transform:translateY(2px);border-color:var(--accent);color:var(--accent);}
-.pad-btn.pressed .arr{color:var(--accent);}
-body.cam-on.view-fpv .pad-btn{
-  background:rgba(10,12,16,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  border:1.5px solid rgba(255,255,255,var(--outline-alpha));box-shadow:none;
-}
-body.cam-on.view-fpv .pad-btn.pressed{
-  border-color:var(--accent);background:rgba(245,158,11,.16);
-}
+  .mode-title {
+    position: relative;
+    font-size: clamp(14px, 2vw, 18px);
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
 
-/* Camera Gimbal (SG90 Pan / Tilt) */
-.ctrl-zone.right-deck{justify-content:space-between;gap:5px;padding-top:6px;}
-.ctrl-zone.right-deck .zone-tag{display:none;}
-.steer-wrap{
-  flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;
-}
-.right-deck .gimbal,
-.right-deck .wheel-wrap{
-  width:auto;height:min(100%,172px);max-width:100%;max-height:100%;aspect-ratio:1/1;
-}
-.ptz-dock{
-  width:min(100%,214px);flex-shrink:0;padding:6px 8px;border-radius:13px;
-  background:linear-gradient(180deg,#1a1d24,#101217);
-  border:1px solid #2b303a;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 5px 12px rgba(0,0,0,.55);
-  display:flex;flex-direction:column;gap:5px;
-}
-.ptz-head{display:flex;align-items:center;justify-content:space-between;gap:6px;}
-.ptz-title{font-size:9px;font-weight:800;letter-spacing:.12em;color:#8e96a6;}
-.ptz-val{font-size:9.5px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
-.ptz-ctr{
-  border:1px solid #353b48;border-radius:6px;padding:2px 7px;
-  background:linear-gradient(180deg,#292e39,#161920);color:var(--text);
-  font-size:9px;font-weight:800;letter-spacing:.08em;cursor:pointer;
-}
-.ptz-ctr:active{transform:translateY(1px);}
-.ptz-body{display:flex;align-items:center;gap:8px;}
-.ptz-pad{
-  position:relative;width:58px;height:58px;flex-shrink:0;border-radius:11px;
-  background:radial-gradient(circle at 50% 50%,#111319,#07080b);
-  border:1.5px solid #2c323e;box-shadow:inset 0 4px 10px rgba(0,0,0,.92);
-  touch-action:none;cursor:crosshair;
-}
-.ptz-pad.dragging{border-color:var(--accent);}
-.ptz-cross-h{
-  position:absolute;left:12%;right:12%;top:50%;height:1px;
-  background:rgba(255,255,255,.12);pointer-events:none;
-}
-.ptz-cross-v{
-  position:absolute;top:12%;bottom:12%;left:50%;width:1px;
-  background:rgba(255,255,255,.12);pointer-events:none;
-}
-.ptz-dot{
-  position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;
-  transform:translate(-50%,-50%);
-  background:var(--accent);border:1.5px solid #fff;
-  box-shadow:0 0 9px rgba(245,158,11,.75);pointer-events:none;
-}
-.ptz-sliders{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;}
-.ptz-sl-row{display:flex;align-items:center;gap:5px;}
-.ptz-sl-row span{width:10px;font-size:9px;font-weight:800;color:#8e96a6;}
-.ptz-rng{flex:1;min-width:0;margin:0;height:16px;accent-color:var(--accent);cursor:pointer;}
+  .mode-sub {
+    position: relative;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: -6px;
+  }
 
-body.cam-on.view-fpv .ptz-dock{
-  background:rgba(10,12,16,.16);
-  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  border:1.5px solid rgba(255,255,255,var(--outline-alpha));
-  box-shadow:none;
-}
-body.cam-on.view-fpv .ptz-pad{
-  background:rgba(10,12,16,.20);
-  border:1px solid rgba(255,255,255,var(--outline-alpha));
-  box-shadow:none;
-}
-body.cam-on.view-fpv .ptz-pad.dragging{
-  border-color:var(--accent);background:rgba(245,158,11,.12);
-}
-body.cam-on.view-fpv .ptz-ctr{
-  background:rgba(12,14,19,.28);border-color:rgba(255,255,255,.22);
-}
+  .menu-foot {
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: rgba(139, 148, 168, 0.55);
+    text-transform: uppercase;
+  }
 
-/* Settings Modal */
-.modal-bg{
-  position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.74);
-  backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;padding:12px;
-  pointer-events:auto;
-}
-.modal-bg.open{display:flex;}
-.modal{
-  width:min(95%,580px);max-height:92%;overflow-y:auto;
-  border-radius:18px;padding:14px 16px;
-  background:linear-gradient(180deg,#1d2129,#111318);
-  border:1.5px solid #323846;box-shadow:0 20px 44px rgba(0,0,0,.92);
-  display:flex;flex-direction:column;gap:10px;
-}
-.modal-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #282d38;padding-bottom:8px;}
-.modal-head h2{margin:0;font-size:13px;letter-spacing:.14em;text-transform:uppercase;}
-.set-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
-.set-card{
-  padding:9px 10px;border-radius:12px;background:#0d0f13;border:1px solid #252a35;
-  display:flex;flex-direction:column;gap:6px;
-}
-.set-row{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;color:#cfd4dc;gap:8px;}
-.stepper{display:flex;align-items:center;justify-content:space-between;gap:6px;}
-.step-btn{
-  width:32px;height:26px;border-radius:8px;border:1px solid #383e4c;
-  background:linear-gradient(180deg,#2b303b,#171a21);color:#fff;font-size:15px;font-weight:700;cursor:pointer;
-}
-.step-val{font-size:12.5px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
-input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;}
-.toggle{
-  position:relative;width:38px;height:20px;appearance:none;border-radius:10px;
-  background:#232833;border:1px solid #363d4c;cursor:pointer;transition:.18s;flex-shrink:0;
-}
-.toggle::after{
-  content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
-  background:#9ca4b3;transition:.18s;
-}
-.toggle:checked{background:rgba(245,158,11,.25);border-color:var(--accent);}
-.toggle:checked::after{left:20px;background:var(--accent);}
-.view-pills{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}
-.fit-pills{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+  /* ==================== SCREEN 2: ONLINE SETUP ==================== */
+  #screenOnlineSetup {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background:
+      radial-gradient(50% 60% at 50% 20%, rgba(56, 189, 248, 0.14), transparent 70%),
+      var(--bg);
+    z-index: 25;
+  }
 
-.toast{
-  position:absolute;top:52px;left:50%;transform:translateX(-50%);z-index:60;
-  max-width:86%;padding:7px 14px;border-radius:10px;
-  background:#1c2028;border:1px solid var(--accent);color:#f3f4f6;
-  font-size:11.5px;text-align:center;box-shadow:0 10px 26px rgba(0,0,0,.85);
-  opacity:0;pointer-events:none;transition:opacity .2s;
-}
-.toast.show{opacity:1;}
+  .setup-back {
+    position: absolute;
+    top: max(16px, var(--safe-t));
+    left: max(20px, var(--safe-l));
+  }
 
-input[type=text],input[type=password],input[type=url]{
-  user-select:text;-webkit-user-select:text;touch-action:manipulation;
-  width:100%;padding:7px 9px;border-radius:8px;
-  background:#07080b;border:1px solid #2e3442;color:var(--text);
-  font-size:11.5px;outline:none;
-}
-input[type=text]:focus,input[type=password]:focus,input[type=url]:focus{
-  border-color:var(--accent);
-}
-.set-card.wide{grid-column:1 / -1;}
-.wifi-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
-.field-lbl{font-size:9.5px;font-weight:700;color:#8e96a6;letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px;display:block;}
+  .setup-card {
+    width: min(440px, 92vw);
+    border-radius: 24px;
+    border: 1px solid var(--border);
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.02));
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    padding: 22px 24px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  }
 
-/* 3-Mode Launch Overlay */
-.gate-bg{
-  position:absolute;inset:0;z-index:55;display:none;align-items:center;justify-content:center;
-  padding:14px;background:rgba(7,8,11,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-  pointer-events:auto;
-}
-.gate-bg.open{display:flex;}
-.gate-panel{
-  width:min(96%,760px);max-height:94%;overflow-y:auto;padding:14px 16px;border-radius:18px;
-  background:linear-gradient(180deg,#1a1d25,#0f1116);border:1.5px solid #2d3340;
-  box-shadow:0 22px 50px rgba(0,0,0,.92);display:flex;flex-direction:column;gap:10px;
-}
-.gate-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}
-.gate-head h2{margin:0;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--text);}
-.gate-sub{font-size:10.5px;color:var(--muted);}
-.gate-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
-.mode-card{
-  padding:11px;border-radius:14px;background:#0b0d11;border:1.5px solid #282d38;
-  display:flex;flex-direction:column;justify-content:space-between;gap:8px;cursor:pointer;
-  transition:border-color .15s,transform .1s;
-}
-.mode-card.active{border-color:var(--accent);box-shadow:0 0 16px rgba(245,158,11,.18);}
-.mode-card:active{transform:scale(.99);}
-.mc-tag{font-size:9px;font-weight:800;letter-spacing:.14em;color:var(--accent);text-transform:uppercase;}
-.mc-title{font-size:13px;font-weight:800;color:var(--text);}
-.mc-desc{font-size:10.5px;color:#8e96a6;line-height:1.35;}
-.mc-inputs{display:flex;flex-direction:column;gap:5px;}
-.mc-btn{
-  border:1px solid #3a404f;border-radius:9px;padding:7px 10px;
-  background:linear-gradient(180deg,#2c313d,#181b22);color:#fff;
-  font-size:10.5px;font-weight:800;letter-spacing:.1em;cursor:pointer;
-}
-.mc-icon{width:22px;height:22px;stroke:var(--accent);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;margin-bottom:4px;}
-.back-btn{padding:5px 7px!important;}
-.back-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
-.wifi-stat{
-  padding:6px 9px;border-radius:8px;background:#07080b;border:1px solid #262b36;
-  font-size:10.5px;color:#9ca4b3;display:flex;align-items:center;justify-content:space-between;gap:8px;
-}
-.wifi-stat.ok{border-color:rgba(34,197,94,.45);color:#bbf7d0;}
-.mode-card.active .mc-btn{
-  background:linear-gradient(180deg,#fbbf24,#d97706);border-color:#f59e0b;color:#111317;
-}
-textarea.crash-box{
-  user-select:text;-webkit-user-select:text;touch-action:manipulation;
-  width:100%;height:145px;padding:8px;border-radius:9px;
-  background:#07080b;border:1px solid #7f1d1d;color:#fca5a5;
-  font-family:monospace;font-size:10.5px;resize:none;outline:none;
-}
-body.launch-wifi_lr #btnCamToggle,
-body.launch-wifi_lr #btnView,
-body.launch-wifi_lr #camPill{display:none!important;}
-body.launch-online #btnCamToggle{display:none!important;}
+  .setup-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .setup-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--blue);
+  }
+
+  .setup-badge svg {
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .setup-head h2 { margin: 0; font-size: 17px; font-weight: 650; }
+  .setup-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 110px;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .field label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .field input {
+    width: 100%;
+    height: 42px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.42);
+    padding: 0 13px;
+    font-size: 13px;
+    color: var(--text);
+    user-select: text;
+    -webkit-user-select: text;
+    transition: border-color 0.15s ease;
+  }
+
+  .field input:focus { border-color: var(--blue); }
+
+  .primary-btn {
+    width: 100%;
+    height: 44px;
+    border-radius: 13px;
+    border: none;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    box-shadow: 0 10px 26px rgba(14, 165, 233, 0.34);
+    transition: transform 0.14s ease, filter 0.14s ease;
+  }
+
+  .primary-btn:active { transform: scale(0.98); filter: brightness(1.08); }
+
+  .setup-err {
+    margin-top: 8px;
+    min-height: 16px;
+    font-size: 12px;
+    color: #fca5a5;
+    text-align: center;
+  }
+
+  /* ==================== SCREEN 3: COCKPIT ==================== */
+  #screenCockpit {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--bg);
+    z-index: 10;
+  }
+
+  #videoLayer {
+    position: absolute;
+    inset: 0;
+    background: #050608;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #videoCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+  }
+
+  #videoCanvas.fit { object-fit: contain; }
+
+  #videoPlaceholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    pointer-events: none;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .pulse-ring {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.18);
+    display: grid;
+    place-items: center;
+    animation: pulse 1.9s ease-in-out infinite;
+  }
+
+  .pulse-ring svg {
+    width: 20px;
+    height: 20px;
+    stroke: var(--muted);
+    fill: none;
+    stroke-width: 1.8;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 0.55; }
+    50% { transform: scale(1.12); opacity: 1; }
+  }
+
+  /* Long-Range Telemetry Backdrop (No Camera) */
+  #lrBackdrop {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(55% 65% at 50% 45%, rgba(16, 185, 129, 0.10), transparent 70%),
+      linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+      #06080b;
+    background-size: 100% 100%, 38px 38px, 38px 38px, 100% 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .lr-hub {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 20px 28px;
+    border-radius: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(10, 14, 19, 0.58);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .lr-tag {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--emerald);
+  }
+
+  .lr-meters { display: flex; gap: 24px; align-items: flex-end; }
+  .lr-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+
+  .lr-bar {
+    width: 12px;
+    height: 70px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.08);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .lr-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 50%;
+    height: 0%;
+    background: var(--emerald);
+    border-radius: 99px;
+    transition: height 0.08s linear, bottom 0.08s linear;
+  }
+
+  .lr-val { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .lr-lbl { font-size: 10px; color: var(--muted); letter-spacing: 0.1em; }
+
+  .hud-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.52) 0%, transparent 22%, transparent 74%, rgba(0, 0, 0, 0.62) 100%);
+  }
+
+  /* Clean Top Floating Bar (Impossible to Overlap) */
+  .hud-top {
+    position: absolute;
+    top: max(12px, var(--safe-t));
+    left: max(14px, var(--safe-l));
+    right: max(14px, var(--safe-r));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 15;
+    pointer-events: none;
+  }
+
+  .hud-top > * { pointer-events: auto; }
+  .hud-left, .hud-right { display: flex; align-items: center; gap: 10px; }
+
+  .status-pill {
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
+  }
+
+  .status-pill:active { transform: scale(0.96); }
+  .status-pill.live { border-color: rgba(16, 185, 129, 0.44); background: rgba(16, 185, 129, 0.16); }
+  .status-pill.busy { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.14); }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; flex-shrink: 0; }
+  .dot.green { background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+  .dot.amber { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  .dot.blue { background: var(--blue); box-shadow: 0 0 10px var(--blue); }
+  .dot.red { background: var(--red); box-shadow: 0 0 10px var(--red); }
+
+  .pill-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.16); }
+
+  .rec-chip {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(239, 68, 68, 0.24);
+    border: 1px solid rgba(239, 68, 68, 0.55);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #fecaca;
+    cursor: pointer;
+  }
+
+  /* Compact Floating PTZ Gimbal */
+  #ptzFloat {
+    position: absolute;
+    top: calc(max(12px, var(--safe-t)) + 48px);
+    right: max(16px, var(--safe-r));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    z-index: 14;
+  }
+
+  #ptzFloat.left-side { right: auto; left: max(16px, var(--safe-l)); }
+
+  .ptz-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: rgba(244, 246, 251, 0.78);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  }
+
+  .ptz-ctr {
+    border: none;
+    background: rgba(255, 255, 255, 0.14);
+    color: var(--text);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 2px 6px;
+    border-radius: 99px;
+    cursor: pointer;
+  }
+
+  .ptz-ctr:active { background: rgba(255, 255, 255, 0.28); }
+
+  .ptz-pad {
+    position: relative;
+    width: clamp(72px, 21vh, 92px);
+    height: clamp(72px, 21vh, 92px);
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  .ptz-pad::before, .ptz-pad::after {
+    content: "";
+    position: absolute;
+    background: rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+  }
+
+  .ptz-pad::before { top: 50%; left: 10px; right: 10px; height: 1px; }
+  .ptz-pad::after { left: 50%; top: 10px; bottom: 10px; width: 1px; }
+
+  .ptz-dot {
+    position: absolute;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--amber);
+    border: 2px solid #fff;
+    box-shadow: 0 0 12px var(--amber);
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  /* Floating Drive Controls */
+  .ctrl-left, .ctrl-right {
+    position: absolute;
+    bottom: max(16px, var(--safe-b));
+    z-index: 14;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ctrl-left { left: max(20px, var(--safe-l)); }
+  .ctrl-right { right: max(20px, var(--safe-r)); }
+  .ctrl-left.swapped { left: auto; right: max(20px, var(--safe-r)); }
+  .ctrl-right.swapped { right: auto; left: max(20px, var(--safe-l)); }
+
+  .stick-well {
+    position: relative;
+    width: clamp(122px, 34vh, 164px);
+    height: clamp(122px, 34vh, 164px);
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    background: radial-gradient(circle at center, rgba(12, 15, 22, 0.30), rgba(12, 15, 22, 0.62));
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 0 24px rgba(255, 255, 255, 0.03);
+    display: grid;
+    place-items: center;
+    touch-action: none;
+  }
+
+  .stick-track-v {
+    position: absolute;
+    width: 2px;
+    height: 58%;
+    background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.22), transparent);
+    pointer-events: none;
+  }
+
+  .stick-track-h {
+    position: absolute;
+    height: 2px;
+    width: 58%;
+    background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.22), transparent);
+    pointer-events: none;
+  }
+
+  .stick-hint {
+    position: absolute;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.44);
+    pointer-events: none;
+  }
+
+  .hint-top { top: 11px; }
+  .hint-bot { bottom: 11px; }
+  .hint-left { left: 12px; }
+  .hint-right { right: 12px; }
+
+  .stick-cap {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.38), rgba(30, 36, 48, 0.92));
+    border: 1.5px solid rgba(255, 255, 255, 0.34);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    transition: box-shadow 0.12s ease, border-color 0.12s ease;
+  }
+
+  .stick-cap::after {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.72);
+  }
+
+  .stick-cap.active {
+    border-color: var(--amber);
+    box-shadow: 0 0 22px var(--amber-glow), 0 8px 20px rgba(0, 0, 0, 0.55);
+  }
+
+  .stick-cap.active::after { background: var(--amber); }
+
+  /* Wheel Control */
+  .wheel-wrap {
+    width: clamp(130px, 36vh, 168px);
+    height: clamp(130px, 36vh, 168px);
+    display: grid;
+    place-items: center;
+    touch-action: none;
+  }
+
+  .wheel-ring {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 13px solid rgba(24, 29, 40, 0.85);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 0 0 1.5px rgba(255, 255, 255, 0.20), 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+    background: rgba(12, 15, 22, 0.26);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: grid;
+    place-items: center;
+  }
+
+  .wheel-ring::before {
+    content: "";
+    position: absolute;
+    top: -13px;
+    width: 15px;
+    height: 13px;
+    border-radius: 4px;
+    background: var(--amber);
+    box-shadow: 0 0 12px var(--amber);
+  }
+
+  .wheel-hub {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid var(--border-hi);
+    background: rgba(18, 22, 32, 0.9);
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+  }
+
+  /* Gyro Widget */
+  .gyro-box {
+    width: 144px;
+    padding: 13px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .gyro-track { width: 100%; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); position: relative; }
+
+  .gyro-ind {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--amber);
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 10px var(--amber);
+  }
+
+  .gyro-btn {
+    border: 1px solid var(--border-hi);
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 99px;
+    padding: 5px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Pad Buttons */
+  .pad-col { display: flex; flex-direction: column; gap: 10px; }
+  .pad-row { display: flex; gap: 10px; }
+
+  .pad-btn {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    border: 1px solid var(--border-hi);
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    touch-action: none;
+  }
+
+  .pad-btn.active {
+    background: rgba(245, 158, 11, 0.28);
+    border-color: var(--amber);
+    box-shadow: 0 0 18px var(--amber-glow);
+  }
+
+  /* Bottom Center Minimal Dock (SMOKE + STOP only) */
+  .bottom-dock {
+    position: absolute;
+    left: 50%;
+    bottom: max(16px, var(--safe-b));
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    z-index: 15;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .dock-btn {
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.06);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: transform 0.12s ease, background 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  }
+
+  .dock-btn:active { transform: scale(0.95); }
+  .dock-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .dock-btn.smoke.on {
+    background: rgba(168, 85, 247, 0.28);
+    border-color: rgba(168, 85, 247, 0.65);
+    color: #f3e8ff;
+    box-shadow: 0 0 18px var(--purple-glow);
+  }
+
+  .dock-btn.stop {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #fecaca;
+  }
+
+  .dock-btn.stop:active { background: var(--red); color: #fff; box-shadow: 0 0 20px var(--red-glow); }
+
+  /* ==================== SLIDE-OVER SETTINGS DRAWER ==================== */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.58);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    z-index: 40;
+  }
+
+  .backdrop.open { opacity: 1; pointer-events: auto; }
+
+  #drawerSettings {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(340px, 86vw);
+    background: rgba(12, 15, 22, 0.94);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border-left: 1px solid var(--border);
+    padding: max(16px, var(--safe-t)) max(18px, var(--safe-r)) max(18px, var(--safe-b)) 18px;
+    transform: translateX(102%);
+    transition: transform 0.22s cubic-bezier(.2,.8,.2,1);
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+
+  #drawerSettings.open { transform: translateX(0); }
+
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; }
+  .drawer-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+
+  .sec-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 2px 0 8px;
+  }
+
+  .seg-group {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    padding: 4px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+  }
+
+  .seg-btn {
+    height: 32px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 650;
+    cursor: pointer;
+  }
+
+  .seg-btn.active { background: rgba(245, 158, 11, 0.22); color: var(--amber); }
+
+  .action-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+
+  .mini-btn {
+    height: 36px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .mini-btn:active { background: rgba(255, 255, 255, 0.14); }
+  .mini-btn.accent { border-color: rgba(56, 189, 248, 0.42); background: rgba(56, 189, 248, 0.14); color: #bae6fd; }
+
+  .range-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; margin-bottom: 8px; }
+  .range-row input[type="range"] { width: 140px; accent-color: var(--amber); }
+
+  .toggle-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .chk-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .chk-pill input { accent-color: var(--amber); }
+
+  /* ==================== MODALS (WIFI & CRASH) ==================== */
+  .modal {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 60;
+  }
+
+  .modal.open { display: flex; }
+
+  .modal-card {
+    width: min(440px, 92vw);
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: 22px;
+    border: 1px solid var(--border);
+    background: #0e121a;
+    padding: 20px 22px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    touch-action: pan-y;
+  }
+
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .modal-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
+
+  .wifi-status-box {
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+    word-break: break-word;
+  }
+
+  .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .modal-foot { display: flex; gap: 8px; }
+
+  .crash-pre {
+    background: #06080c;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    font-size: 11px;
+    color: #fca5a5;
+    max-height: 45vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  #toast {
+    position: fixed;
+    top: calc(max(12px, var(--safe-t)) + 48px);
+    left: 50%;
+    transform: translate(-50%, -10px);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(15, 20, 30, 0.92);
+    border: 1px solid var(--border-hi);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    z-index: 80;
+    white-space: nowrap;
+    max-width: 86vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
 </style>
 </head>
-<body class="cam-on view-fpv">
-<svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
-  <defs>
-    <filter id="unsharp">
-      <feConvolveMatrix order="3" kernelMatrix="0 -0.6 0 -0.6 3.4 -0.6 0 -0.6 0" preserveAlpha="true"/>
-    </filter>
-  </defs>
-</svg>
+<body>
 
-<div id="stage">
-  <canvas id="viewCanvas" width="1280" height="940"></canvas>
-  <div id="videoWait" class="video-wait">
-    <strong>GX_W3666 FPV FEED</strong>
-    <span>Waiting for UDP stream from 192.168.18.1:7070...</span>
-  </div>
+<!-- ==================== 1. MINIMALIST 3-BUTTON MAIN MENU ==================== -->
+<section id="screenMenu">
+  <header class="menu-top">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>RC-1 COCKPIT</span>
+    </div>
+    <div class="menu-actions">
+      <button id="btnMenuCrash" class="icon-btn danger-dot hidden" title="Crash Log" aria-label="Crash Log">
+        <svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
+      </button>
+      <button id="btnMenuWifi" class="icon-btn" title="Home Wi-Fi Setup" aria-label="Home Wi-Fi Setup">
+        <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </button>
+    </div>
+  </header>
 
-  <!-- Floating Mini Monitor (view-mini) -->
-  <div id="miniMonitor" title="Tap for FPV fullscreen">
-    <span class="mini-badge">FPV</span>
-  </div>
+  <main class="menu-grid">
+    <button id="btnPickFpv" class="mode-btn fpv" type="button">
+      <span class="mode-icon">
+        <svg viewBox="0 0 24 24">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/>
+          <circle cx="12" cy="13" r="3.5"/>
+        </svg>
+      </span>
+      <span class="mode-title">FPV Mode</span>
+      <span class="mode-sub">Camera &middot; BLE</span>
+    </button>
 
-  <div class="hud">
-    <!-- Top Slim Bar -->
-    <div class="topbar">
-      <div class="hud-group">
-        <button id="btnBackMenu" class="hud-btn back-btn" title="Back to launch menu" onclick="window.goBackToMenu()">
-          <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
-        </button>
-        <button id="btnBle" class="hud-btn">
-          <div id="bleLed" class="dot ble"></div>
-          <span id="bleTxt">CONNECT CAR</span>
-        </button>
-        <button id="btnModeGate" class="hud-btn">MODE: FPV</button>
-        <div id="camPill" class="cam-pill" title="Tap to wake camera">
-          <div id="camLed" class="dot"></div>
-          <span id="camTxt">0.0 FPS</span>
-        </div>
-        <button id="btnCamToggle" class="hud-btn cam-active">CAM ON</button>
-        <button id="btnView" class="hud-btn">VIEW: FPV</button>
+    <button id="btnPickLr" class="mode-btn lr" type="button">
+      <span class="mode-icon">
+        <svg viewBox="0 0 24 24">
+          <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+          <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+          <circle cx="12" cy="20" r="1.2" fill="currentColor"/>
+        </svg>
+      </span>
+      <span class="mode-title">Long Range</span>
+      <span class="mode-sub">Wi-Fi Direct</span>
+    </button>
+
+    <button id="btnPickOnline" class="mode-btn online" type="button">
+      <span class="mode-icon">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M3.6 9h16.8M3.6 15h16.8"/>
+          <path d="M12 3a13.5 13.5 0 0 1 3.6 9A13.5 13.5 0 0 1 12 21a13.5 13.5 0 0 1-3.6-9A13.5 13.5 0 0 1 12 3Z"/>
+        </svg>
+      </span>
+      <span class="mode-title">Online Mode</span>
+      <span class="mode-sub">Internet &middot; Cam</span>
+    </button>
+  </main>
+
+  <footer class="menu-foot">Select Drive Mode</footer>
+</section>
+
+<!-- ==================== 2. ONLINE MODE CONNECT SCREEN ==================== -->
+<section id="screenOnlineSetup" class="hidden">
+  <button id="btnSetupBack" class="icon-btn setup-back" aria-label="Back to Menu">
+    <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+
+  <div class="setup-card">
+    <div class="setup-head">
+      <div class="setup-badge">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 1 3.6 9A13.5 13.5 0 0 1 12 21"/></svg>
       </div>
-
-      <div class="motors-hud">
-        <div class="m-bar">
-          <span>L</span>
-          <div class="track"><div id="barL" class="fill"></div></div>
-          <span id="valL">0%</span>
-        </div>
-        <div class="m-bar">
-          <span>R</span>
-          <div class="track"><div id="barR" class="fill"></div></div>
-          <span id="valR">0%</span>
-        </div>
-      </div>
-
-      <div class="hud-group">
-        <button id="btnSnap" class="hud-btn">SNAP</button>
-        <button id="btnRec" class="hud-btn"><span class="rec-dot"></span><span id="recLbl">REC</span></button>
-        <button id="btnFull" class="hud-btn">FULL</button>
-        <button id="btnSet" class="hud-btn">SET</button>
+      <div>
+        <h2>Online Mode</h2>
+        <p>Enter your tunnel URL and access PIN</p>
       </div>
     </div>
 
-    <!-- Main 3-Column Transmitter Chassis -->
-    <div id="chassis" class="chassis">
-      <!-- LEFT DECK: THROTTLE -->
-      <div class="ctrl-zone">
-        <span class="zone-tag">Throttle</span>
-
-        <div class="ctrl ctrl-sticks active">
-          <div id="wellThr" class="gimbal">
-            <div class="groove-v"></div>
-            <span class="ax-lbl ax-t">FWD</span>
-            <span class="ax-lbl ax-b">REV</span>
-            <div id="capThr" class="stick-cap"></div>
-          </div>
-        </div>
-
-        <div class="ctrl ctrl-wheel ctrl-gyro">
-          <div id="leverRail" class="lever-rail">
-            <span class="ax-lbl ax-t">FWD</span>
-            <span class="ax-lbl ax-b">REV</span>
-            <div class="lever-mid"></div>
-            <div id="leverThumb" class="lever-thumb">
-              <div class="grip"></div><div class="grip"></div><div class="grip"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="ctrl ctrl-pads">
-          <div class="pad-col">
-            <button id="btnFwd" class="pad-btn"><span class="arr">&#9650;</span>FWD</button>
-            <button id="btnRev" class="pad-btn"><span class="arr">&#9660;</span>REV</button>
-          </div>
-        </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="inpOnlineUrl">Server URL</label>
+        <input id="inpOnlineUrl" type="url" placeholder="https://....trycloudflare.com" autocomplete="off" spellcheck="false" />
       </div>
-
-      <!-- CENTER COLUMN -->
-      <div class="center-col">
-        <div class="screw s-tl"></div><div class="screw s-tr"></div>
-        <div class="screw s-bl"></div><div class="screw s-br"></div>
-
-        <!-- Solid Hardware Telemetry (CAM OFF / MINI) -->
-        <div class="hw-console-head">
-          <div class="con-title">
-            <span>RC-1 HARDWARE</span>
-            <span id="spdBadge" class="spd-pill">75%</span>
-          </div>
-          <div class="hw-screen">
-            <div class="hw-meter">
-              <span>L</span>
-              <div class="hw-track"><div id="hwBarL" class="fill"></div></div>
-              <span id="hwValL">0%</span>
-            </div>
-            <div class="hw-meter">
-              <span>R</span>
-              <div class="hw-track"><div id="hwBarR" class="fill"></div></div>
-              <span id="hwValR">0%</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Framed Center Monitor (DECK) -->
-        <div id="deckMonitor"></div>
-
-        <!-- Mode Chips + Smoke + Stop -->
-        <div class="console-controls">
-          <div class="seg-group">
-            <button class="seg-btn active" data-mode="sticks">STICKS</button>
-            <button class="seg-btn" data-mode="wheel">WHEEL</button>
-            <button class="seg-btn" data-mode="gyro">GYRO</button>
-            <button class="seg-btn" data-mode="pads">PADS</button>
-          </div>
-          <div class="action-pair">
-            <button id="btnSmoke" class="smoke-btn"><span class="smoke-dot"></span><span id="smokeLbl">SMOKE</span></button>
-            <button id="btnStop" class="stop-btn">STOP</button>
-          </div>
-        </div>
+      <div class="field">
+        <label for="inpOnlinePin">PIN</label>
+        <input id="inpOnlinePin" type="text" placeholder="1234" autocomplete="off" />
       </div>
+    </div>
 
-      <!-- RIGHT DECK: CAMERA GIMBAL + STEERING -->
-      <div class="ctrl-zone right-deck">
-        <span class="zone-tag">Steering</span>
+    <button id="btnOnlineGo" class="primary-btn" type="button">Connect</button>
+    <div id="onlineSetupErr" class="setup-err"></div>
+  </div>
+</section>
 
-        <div id="ptzDock" class="ptz-dock">
-          <div class="ptz-head">
-            <span class="ptz-title">CAM PTZ</span>
-            <span id="ptzVal" class="ptz-val">90&deg; / 90&deg;</span>
-            <button id="btnCtrCam" class="ptz-ctr" type="button">CTR</button>
-          </div>
-          <div class="ptz-body">
-            <div id="ptzPad" class="ptz-pad" title="Drag to pan and tilt camera">
-              <div class="ptz-cross-h"></div>
-              <div class="ptz-cross-v"></div>
-              <div id="ptzDot" class="ptz-dot"></div>
-            </div>
-            <div class="ptz-sliders">
-              <div class="ptz-sl-row">
-                <span>P</span>
-                <input id="rngPan" class="ptz-rng" type="range" min="15" max="165" step="1" value="90">
-              </div>
-              <div class="ptz-sl-row">
-                <span>T</span>
-                <input id="rngTilt" class="ptz-rng" type="range" min="15" max="165" step="1" value="90">
-              </div>
-            </div>
-          </div>
+<!-- ==================== 3. FULL-SCREEN DRIVING COCKPIT ==================== -->
+<section id="screenCockpit" class="hidden">
+  <div id="videoLayer">
+    <canvas id="videoCanvas"></canvas>
+    <div id="videoPlaceholder">
+      <div class="pulse-ring">
+        <svg viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+      </div>
+      <span id="videoWaitTxt">Waiting for camera</span>
+    </div>
+  </div>
+
+  <div id="lrBackdrop" class="hidden">
+    <div class="lr-hub">
+      <div class="lr-tag">Long Range &middot; Wi-Fi Direct</div>
+      <div class="lr-meters">
+        <div class="lr-col">
+          <div class="lr-bar"><div id="lrFillL" class="lr-fill"></div></div>
+          <div id="lrValL" class="lr-val">0%</div>
+          <div class="lr-lbl">LEFT</div>
         </div>
-
-        <div class="steer-wrap">
-          <div class="ctrl ctrl-sticks active">
-            <div id="wellStr" class="gimbal">
-              <div class="groove-h"></div>
-              <span class="ax-lbl ax-l">L</span>
-              <span class="ax-lbl ax-r">R</span>
-              <div id="capStr" class="stick-cap"></div>
-            </div>
-          </div>
-
-          <div class="ctrl ctrl-wheel">
-            <div id="wheelWrap" class="wheel-wrap">
-              <div id="wheelEl" class="wheel">
-                <div class="wheel-mark"></div>
-                <div class="spoke-h"></div>
-                <div class="spoke-v"></div>
-                <div class="wheel-hub">RC</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="ctrl ctrl-gyro">
-            <div class="gyro-card">
-              <div class="horizon"><div id="horizonBar" class="horizon-bar"></div></div>
-              <div id="gyroDeg" class="gyro-deg">0&deg;</div>
-              <button id="btnGyroZero" class="hud-btn">ZERO TILT</button>
-            </div>
-          </div>
-
-          <div class="ctrl ctrl-pads">
-            <div class="pad-row">
-              <button id="btnLeft" class="pad-btn"><span class="arr">&#9664;</span>LEFT</button>
-              <button id="btnRight" class="pad-btn"><span class="arr">&#9654;</span>RIGHT</button>
-            </div>
-          </div>
+        <div class="lr-col">
+          <div class="lr-bar"><div id="lrFillR" class="lr-fill"></div></div>
+          <div id="lrValR" class="lr-val">0%</div>
+          <div class="lr-lbl">RIGHT</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Settings Modal -->
-  <div id="modalBg" class="modal-bg">
-    <div class="modal">
-      <div class="modal-head">
-        <h2>Cockpit Settings</h2>
-        <button id="btnCloseSet" class="hud-btn">DONE</button>
-      </div>
-      <div class="set-grid">
-        <div class="set-card">
-          <div class="set-row"><span>Max Speed</span></div>
-          <div class="stepper">
-            <button id="spdDown" class="step-btn">&minus;</button>
-            <span id="lblSpeed" class="step-val">75%</span>
-            <button id="spdUp" class="step-btn">+</button>
-          </div>
-          <div class="set-row"><span>Steer Power</span></div>
-          <div class="stepper">
-            <button id="strDown" class="step-btn">&minus;</button>
-            <span id="lblSteer" class="step-val">85%</span>
-            <button id="strUp" class="step-btn">+</button>
-          </div>
-          <div class="set-row"><span>HUD Outline Opacity</span><span id="lblAlpha" class="step-val">28%</span></div>
-          <input id="rngAlpha" type="range" min="12" max="65" step="2" value="28">
-        </div>
+  <div class="hud-vignette"></div>
 
-        <div class="set-card">
-          <div class="set-row"><span>Video Position</span></div>
-          <div class="view-pills">
-            <button class="seg-btn set-view-btn" data-view="fpv">FPV</button>
-            <button class="seg-btn set-view-btn" data-view="deck">DECK</button>
-            <button class="seg-btn set-view-btn" data-view="mini">MINI</button>
-          </div>
-          <div class="set-row" style="margin-top:4px;"><span>Video Fit</span></div>
-          <div class="fit-pills">
-            <button class="seg-btn set-fit-btn" data-fit="cover">COVER</button>
-            <button class="seg-btn set-fit-btn" data-fit="contain">CONTAIN</button>
-          </div>
-          <button id="btnWakeCam" class="hud-btn" style="justify-content:center;margin-top:4px;">WAKE CAMERA</button>
-        </div>
+  <header class="hud-top">
+    <div class="hud-left">
+      <button id="btnBackMenu" class="icon-btn" title="Back to Menu" aria-label="Back to Menu">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
 
-        <div class="set-card">
-          <div class="set-row"><span>Haptic Feedback</span><input id="chkHap" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Drive Rumble</span><input id="chkRum" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Click Sound</span><input id="chkSnd" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Swap Left / Right</span><input id="chkSwap" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Invert Steering</span><input id="chkInvS" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Invert Throttle</span><input id="chkInvT" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Invert Pan</span><input id="chkInvPan" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Invert Tilt</span><input id="chkInvTilt" class="toggle" type="checkbox"></div>
-        </div>
+      <button id="btnStatusPill" class="status-pill" type="button">
+        <span id="carDot" class="dot"></span>
+        <span id="carTxt">Connect Car</span>
+        <span id="vidSep" class="pill-sep hidden"></span>
+        <span id="vidDot" class="dot hidden"></span>
+        <span id="vidTxt" class="hidden">Cam</span>
+      </button>
+    </div>
 
-        <div class="set-card">
-          <div class="set-row"><span>Sharpen Video</span><input id="chkSharp" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Low-Light Boost</span><input id="chkBoost" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Edge Trim (10px)</span><input id="chkTrim" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>2x HD Upscale</span><input id="chkUp" class="toggle" type="checkbox"></div>
-          <div class="set-row"><span>Mirror / Flip</span><input id="chkMir" class="toggle" type="checkbox"></div>
-        </div>
+    <div class="hud-right">
+      <button id="btnRecIndicator" class="rec-chip hidden" type="button">
+        <span class="dot red"></span>
+        <span>REC</span>
+      </button>
+      <button id="btnOpenSettings" class="icon-btn" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </button>
+    </div>
+  </header>
 
-        <div class="set-card wide">
-          <div class="set-row">
-            <span>Home Wi-Fi &amp; MQTT Setup (ESP32 NVS)</span>
-            <div style="display:flex;gap:6px;">
-              <button id="btnRefreshWifiStatus" class="hud-btn" type="button">STATUS</button>
-              <button id="btnOpenModeFromSet" class="hud-btn" type="button">SWITCH MODE</button>
-            </div>
-          </div>
-          <div id="wifiStatusBadge" class="wifi-stat">
-            <span>ESP32 Home Wi-Fi: Not queried (connect BLE or 192.168.4.1)</span>
-          </div>
-          <div class="wifi-grid">
-            <div>
-              <span class="field-lbl">Home Wi-Fi SSID</span>
-              <input id="cfgStaSsid" type="text" placeholder="Your Home Wi-Fi Name">
-            </div>
-            <div>
-              <span class="field-lbl">Home Wi-Fi Password</span>
-              <input id="cfgStaPass" type="password" placeholder="Wi-Fi Password">
-            </div>
-            <div>
-              <span class="field-lbl">Car ID</span>
-              <input id="cfgCarId" type="text" value="rc1-car" placeholder="rc1-car">
-            </div>
-            <div>
-              <span class="field-lbl">Access PIN</span>
-              <input id="cfgCarPin" type="text" value="1234" placeholder="1234">
-            </div>
-          </div>
-          <button id="btnPushWifiCfg" class="hud-btn" type="button" style="justify-content:center;padding:8px;">SAVE WI-FI TO ESP32 (BLE / 192.168.4.1)</button>
-        </div>
-      </div>
+  <div id="ptzFloat">
+    <div class="ptz-head">
+      <span id="ptzVal">90&deg;/90&deg;</span>
+      <button id="btnCtrCam" class="ptz-ctr" type="button">CTR</button>
+    </div>
+    <div id="ptzPad" class="ptz-pad">
+      <div id="ptzDot" class="ptz-dot"></div>
     </div>
   </div>
 
-  <!-- 3-Mode Launch Selector Overlay -->
-  <div id="modeGate" class="gate-bg open">
-    <div class="gate-panel">
-      <div class="gate-head">
-        <div>
-          <h2>RC-1 Cockpit Launch Mode</h2>
-          <div class="gate-sub">Choose local FPV, long-range Wi-Fi AP, or remote Online Relay mode</div>
-        </div>
-        <button id="btnCloseGate" class="hud-btn" type="button">CLOSE</button>
-      </div>
-      <div class="gate-cards">
-        <div class="mode-card" id="cardFpv" data-launch="fpv">
-          <div>
-            <svg class="mc-icon" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-            <div class="mc-tag">Local Short-Range</div>
-            <div class="mc-title">FPV Mode</div>
-            <div class="mc-desc">Live GX_W3666 Wi-Fi camera (192.168.18.1) + zero-lag BLE control (RC-1-CAR).</div>
-          </div>
-          <button class="mc-btn" type="button">LAUNCH FPV</button>
-        </div>
-
-        <div class="mode-card" id="cardWifi" data-launch="wifi_lr">
-          <div>
-            <svg class="mc-icon" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1"/></svg>
-            <div class="mc-tag">High-Power +19.5 dBm</div>
-            <div class="mc-title">Long Range</div>
-            <div class="mc-desc">Disables camera &amp; drives directly via RC-Car-ESP32 Wi-Fi (192.168.4.1).</div>
-          </div>
-          <button class="mc-btn" type="button">LAUNCH WI-FI</button>
-        </div>
-
-        <div class="mode-card" id="cardOnline" data-launch="online">
-          <div>
-            <svg class="mc-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            <div class="mc-tag">4G / 5G Remote Relay</div>
-            <div class="mc-title">Online Mode</div>
-            <div class="mc-desc">Live camera + MQTT control anywhere via laptop tunnel URL &amp; PIN.</div>
-          </div>
-          <div class="mc-inputs" onclick="event.stopPropagation()">
-            <input id="inpOnlineUrl" type="url" placeholder="https://xxxx.trycloudflare.com">
-            <input id="inpOnlinePin" type="text" placeholder="PIN (default 1234)">
-          </div>
-          <button id="btnLaunchOnline" class="mc-btn" type="button">LAUNCH ONLINE</button>
-        </div>
-      </div>
+  <div id="ctrlLeft" class="ctrl-left">
+    <div id="wellThr" class="stick-well">
+      <div class="stick-track-v"></div>
+      <span class="stick-hint hint-top">FWD</span>
+      <span class="stick-hint hint-bot">REV</span>
+      <div id="capThr" class="stick-cap"></div>
+    </div>
+    <div id="padsThr" class="pad-col hidden">
+      <button id="btnFwd" class="pad-btn" type="button">FWD</button>
+      <button id="btnRev" class="pad-btn" type="button">REV</button>
     </div>
   </div>
 
-  <!-- Last Crash Log Modal -->
-  <div id="crashModal" class="modal-bg" style="z-index:70;">
-    <div class="modal">
-      <div class="modal-head">
-        <h2>Last Crash Log</h2>
-        <button id="btnCrashDismiss" class="hud-btn" type="button">DISMISS</button>
+  <div id="ctrlRight" class="ctrl-right">
+    <div id="wellStr" class="stick-well">
+      <div class="stick-track-h"></div>
+      <span class="stick-hint hint-left">L</span>
+      <span class="stick-hint hint-right">R</span>
+      <div id="capStr" class="stick-cap"></div>
+    </div>
+    <div id="wheelWrap" class="wheel-wrap hidden">
+      <div id="wheelRing" class="wheel-ring">
+        <div class="wheel-hub">STR</div>
       </div>
-      <textarea id="txtCrashLog" class="crash-box" readonly></textarea>
-      <div class="action-pair">
-        <button id="btnCrashCopy" class="hw-btn" type="button" style="padding:8px;">COPY LOG</button>
-        <button id="btnCrashClear" class="stop-btn" type="button" style="padding:8px;">CLEAR &amp; CLOSE</button>
-      </div>
+    </div>
+    <div id="gyroBox" class="gyro-box hidden">
+      <span style="font-size:11px;letter-spacing:.1em;color:var(--muted);">TILT STEER</span>
+      <div class="gyro-track"><div id="gyroInd" class="gyro-ind"></div></div>
+      <button id="btnGyroZero" class="gyro-btn" type="button">Zero Tilt</button>
+    </div>
+    <div id="padsStr" class="pad-row hidden">
+      <button id="btnLeft" class="pad-btn" type="button">L</button>
+      <button id="btnRight" class="pad-btn" type="button">R</button>
     </div>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <div class="bottom-dock">
+    <button id="btnSmoke" class="dock-btn smoke" type="button">
+      <svg viewBox="0 0 24 24"><path d="M5 17h9a4 4 0 1 0-1-7.87A5.5 5.5 0 0 0 2.5 11.5"/><path d="M8 21h7"/></svg>
+      <span>SMOKE</span>
+    </button>
+    <button id="btnStop" class="dock-btn stop" type="button">STOP</button>
+  </div>
+</section>
+
+<!-- ==================== SLIDE-OVER SETTINGS DRAWER ==================== -->
+<div id="drawerBackdrop" class="backdrop"></div>
+<aside id="drawerSettings">
+  <div class="drawer-head">
+    <h3>Cockpit Settings</h3>
+    <button id="btnCloseSettings" class="icon-btn" style="width:34px;height:34px;" aria-label="Close">
+      <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <div>
+    <div class="sec-label">Drive Style</div>
+    <div class="seg-group">
+      <button class="seg-btn active" data-style="sticks" type="button">Sticks</button>
+      <button class="seg-btn" data-style="wheel" type="button">Wheel</button>
+      <button class="seg-btn" data-style="gyro" type="button">Gyro</button>
+      <button class="seg-btn" data-style="pads" type="button">Pads</button>
+    </div>
+  </div>
+
+  <div id="secCamTools">
+    <div class="sec-label">Camera</div>
+    <div class="action-grid">
+      <button id="btnSnap" class="mini-btn" type="button">Snapshot</button>
+      <button id="btnRec" class="mini-btn" type="button">Record</button>
+      <button id="btnFitToggle" class="mini-btn" type="button">View: Fill</button>
+      <button id="btnWakeCam" class="mini-btn" type="button">Wake Cam</button>
+      <button id="btnEditOnline" class="mini-btn accent hidden" style="grid-column:span 2;" type="button">Edit Online URL &amp; PIN</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="sec-label">Tuning</div>
+    <div class="range-row">
+      <span>Max Speed <strong id="lblSpeed">75%</strong></span>
+      <input id="rngSpeed" type="range" min="30" max="100" step="5" value="75" />
+    </div>
+    <div class="range-row">
+      <span>Steer Gain <strong id="lblSteer">100%</strong></span>
+      <input id="rngSteer" type="range" min="40" max="100" step="5" value="100" />
+    </div>
+    <div class="toggle-list">
+      <label class="chk-pill"><span>Swap Hands</span><input id="chkSwap" type="checkbox" /></label>
+      <label class="chk-pill"><span>Haptics</span><input id="chkHap" type="checkbox" checked /></label>
+      <label class="chk-pill"><span>Inv Throttle</span><input id="chkInvT" type="checkbox" /></label>
+      <label class="chk-pill"><span>Inv Steer</span><input id="chkInvS" type="checkbox" /></label>
+      <label class="chk-pill"><span>Inv Pan</span><input id="chkInvPan" type="checkbox" /></label>
+      <label class="chk-pill"><span>Inv Tilt</span><input id="chkInvTilt" type="checkbox" /></label>
+      <label class="chk-pill" id="rowMirror"><span>Mirror Cam</span><input id="chkMir" type="checkbox" /></label>
+      <label class="chk-pill" id="rowBoost"><span>Night Boost</span><input id="chkBoost" type="checkbox" /></label>
+    </div>
+  </div>
+
+  <div>
+    <div class="sec-label">Car Network</div>
+    <button id="btnDrawerWifi" class="mini-btn accent" style="width:100%;" type="button">Home Wi-Fi &amp; PIN Setup</button>
+  </div>
+</aside>
+
+<!-- ==================== HOME WI-FI SETUP MODAL ==================== -->
+<div id="modalWifi" class="modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>Home Wi-Fi Setup (2.4 GHz)</h3>
+      <button id="btnCloseWifi" class="icon-btn" style="width:32px;height:32px;" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="wifiStatusBox" class="wifi-status-box">Connect locally via BLE or RC-Car-ESP32 Wi-Fi, then tap Check Status or Save.</div>
+    <div class="modal-grid">
+      <div class="field">
+        <label for="inpWifiSsid">Home Wi-Fi SSID</label>
+        <input id="inpWifiSsid" type="text" placeholder="2.4 GHz Network" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="inpWifiPass">Wi-Fi Password</label>
+        <input id="inpWifiPass" type="password" placeholder="Password" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="inpCarId">Car ID</label>
+        <input id="inpCarId" type="text" value="rc1-car" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="inpCarPin">Access PIN</label>
+        <input id="inpCarPin" type="text" value="1234" autocomplete="off" />
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button id="btnWifiStatus" class="mini-btn" style="flex:1;height:42px;" type="button">Check Status</button>
+      <button id="btnWifiSave" class="primary-btn" style="flex:1.4;height:42px;" type="button">Save to ESP32</button>
+    </div>
+  </div>
 </div>
 
-<img id="stream" src="/stream" alt="" style="position:fixed;left:-9999px;top:-9999px;width:16px;height:16px;opacity:0.01;pointer-events:none;">
+<!-- ==================== CRASH LOG MODAL ==================== -->
+<div id="modalCrash" class="modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>Last Crash Log</h3>
+      <button id="btnCloseCrash" class="icon-btn" style="width:32px;height:32px;" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <pre id="crashPre" class="crash-pre"></pre>
+    <div class="modal-foot" style="margin-top:12px;">
+      <button id="btnCrashClear" class="mini-btn" style="flex:1;height:40px;" type="button">Clear</button>
+      <button id="btnCrashCopy" class="primary-btn" style="flex:1;height:40px;" type="button">Copy</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
 
 <script>
 (() => {
-  const SVC_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
-  const CMD_UUID = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
-  const TEL_UUID = 'beb5483e-36e1-4688-b7f5-ea07361b26a9';
-  const VIEW_ORDER = ['fpv', 'deck', 'mini'];
+  'use strict';
 
+  const $ = id => document.getElementById(id);
+  const nativeBridge = window.AndroidBridge || null;
+
+  const CFG_KEY = 'rc1_cockpit_v3';
   const cfg = Object.assign({
-    appMode: 'fpv',
-    onlineUrl: '',
-    onlinePin: '1234',
-    staSsid: '',
-    carId: 'rc1-car',
-    carPin: '1234',
-    mode: 'sticks',
-    camEnabled: true,
-    viewMode: 'fpv',
-    vidFit: 'cover',
+    style: 'sticks',
     speed: 75,
-    steer: 85,
-    outlineAlpha: 28,
-    haptic: true,
-    rumble: false,
-    sound: false,
+    steer: 100,
     swap: false,
-    invS: false,
+    haptic: true,
     invT: false,
+    invS: false,
     invPan: false,
     invTilt: false,
-    sharpen: true,
-    lowLight: true,
-    edgeTrim: true,
-    upscale2x: true,
-    mirrored: false
-  }, JSON.parse(localStorage.getItem('rc1_cockpit_v2') || '{}'));
+    mirrored: false,
+    lowLight: false,
+    fitMode: false,
+    onlineUrl: '',
+    onlinePin: '1234',
+    wifiSsid: '',
+    carId: 'rc1-car',
+    carPin: '1234'
+  }, (() => {
+    try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (_) { return {}; }
+  })());
 
+  function saveCfg() {
+    try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (_) {}
+  }
+
+  let currentScreen = 'menu';
   const state = { x: 0, y: 0, smoke: false, pan: 90, tilt: 90 };
-  const ble = { device: null, cmdChar: null, telChar: null, connected: false, writing: false, pending: false, pendingStop: false, pendingCenter: false, lastTx: 0 };
-  const onlineTx = { sending: false, pending: false, pendingStop: false, pendingCenter: false };
-  const onlineVid = { running: false, timer: null, gen: 0, ctrl: null, objUrl: null };
-  const gyro = { active: false, gotEvent: false, zero: 0, raw: 0 };
-  let isRotated = false, audioCtx = null, toastTimer = null, lastMoveVibe = 0;
-  let recorder = null, recChunks = [], recStart = 0, recTimer = null;
+  const link = { connected: false, mode: 'none', label: 'Connect Car', espOnline: false, camLive: false, fps: 0 };
 
-  const nativeBridge = window.AndroidBridge || null;
-  const $ = id => document.getElementById(id);
-  const saveCfg = () => localStorage.setItem('rc1_cockpit_v2', JSON.stringify(cfg));
-
-  // ---------- Always-Horizontal Viewport Engine ----------
-  function fitStage() {
-    const w = window.innerWidth, h = window.innerHeight;
-    const st = $('stage');
-    if (h > w) {
-      isRotated = true;
-      st.style.width = h + 'px';
-      st.style.height = w + 'px';
-      st.style.transform = `translate(${w}px,0) rotate(90deg)`;
-    } else {
-      isRotated = false;
-      st.style.width = w + 'px';
-      st.style.height = h + 'px';
-      st.style.transform = 'none';
-    }
-  }
-  window.addEventListener('resize', fitStage);
-  window.addEventListener('orientationchange', () => setTimeout(fitStage, 120));
-  fitStage();
-
-  function toLocalDelta(el, cx, cy) {
-    const r = el.getBoundingClientRect();
-    const sdx = cx - (r.left + r.width / 2);
-    const sdy = cy - (r.top + r.height / 2);
-    if (isRotated) return { dx: sdy, dy: -sdx, w: r.height, h: r.width };
-    return { dx: sdx, dy: sdy, w: r.width, h: r.height };
-  }
-
-  // ---------- Tactile Haptics + Click Sound ----------
-  function tick(ms = 16, freq = 520) {
-    if (cfg.haptic && typeof navigator.vibrate === 'function') {
-      try { navigator.vibrate(ms); } catch (_) {}
-    }
-    if (cfg.sound) {
-      try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.type = 'triangle'; o.frequency.value = freq;
-        g.gain.setValueAtTime(0.055, audioCtx.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.02);
-        o.connect(g); g.connect(audioCtx.destination);
-        o.start(); o.stop(audioCtx.currentTime + 0.022);
-      } catch (_) {}
-    }
-  }
-  function moveTick(ms = 12, freq = 500, force = false) {
-    const now = performance.now();
-    if (!force && (now - lastMoveVibe < 42)) return;
-    lastMoveVibe = now;
-    tick(ms, freq);
-  }
-  setInterval(() => {
-    if (!cfg.haptic || !cfg.rumble || typeof navigator.vibrate !== 'function') return;
-    const thr = Math.abs(state.y);
-    if (thr > 0.15 && (performance.now() - lastMoveVibe > 95)) {
-      try { navigator.vibrate(Math.round(8 + thr * 14)); } catch (_) {}
-    }
-  }, 135);
-
-  function showToast(msg, ms = 3200) {
-    const t = $('toast');
-    t.textContent = msg; t.classList.add('show');
+  let toastTimer = null;
+  function showToast(msg, ms = 2200) {
+    const el = $('toast');
+    el.textContent = String(msg || '');
+    el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
   }
   window.showToast = showToast;
 
-  // ---------- Camera ON/OFF & 3 Switchable View Positions ----------
-  const img = $('stream');
-  const canvas = $('viewCanvas');
-  const ctx = canvas.getContext('2d');
-  const videoWait = $('videoWait');
-
-  function applyCamAndViewUI() {
-    document.body.classList.toggle('cam-on', cfg.camEnabled);
-    document.body.classList.toggle('cam-off', !cfg.camEnabled);
-    document.body.classList.remove('view-fpv', 'view-deck', 'view-mini');
-    document.body.classList.add('view-' + cfg.viewMode);
-
-    $('btnCamToggle').textContent = cfg.camEnabled ? 'CAM ON' : 'CAM OFF';
-    $('btnCamToggle').classList.toggle('cam-active', cfg.camEnabled);
-    $('btnView').textContent = 'VIEW: ' + cfg.viewMode.toUpperCase();
-
-    document.querySelectorAll('.set-view-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.view === cfg.viewMode);
-    });
-    document.querySelectorAll('.set-fit-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.fit === cfg.vidFit);
-    });
-    document.documentElement.style.setProperty('--vid-fit', cfg.vidFit);
-
-    if (!cfg.camEnabled) {
-      videoWait.classList.add('hidden');
-      $('camLed').classList.remove('on');
-      $('camTxt').textContent = 'CAM OFF';
-      return;
-    }
-
-    let target = $('stage');
-    if (cfg.viewMode === 'deck') target = $('deckMonitor');
-    else if (cfg.viewMode === 'mini') target = $('miniMonitor');
-
-    if (canvas.parentElement !== target) {
-      target.prepend(canvas);
-    }
-    if (videoWait.parentElement !== target) {
-      target.appendChild(videoWait);
+  function tick(ms = 12) {
+    if (cfg.haptic && navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch (_) {}
     }
   }
 
-  function revokeOnlineUrl() {
-    if (onlineVid.objUrl) {
-      try { URL.revokeObjectURL(onlineVid.objUrl); } catch (_) {}
-      onlineVid.objUrl = null;
+  function showScreen(name) {
+    $('screenMenu').classList.toggle('hidden', name !== 'menu');
+    $('screenOnlineSetup').classList.toggle('hidden', name !== 'online_setup');
+    $('screenCockpit').classList.toggle('hidden', name !== 'cockpit');
+  }
+
+  function enterMode(mode) {
+    stopAllLoops();
+    resetDriveInputs();
+    currentScreen = mode;
+
+    const hasCam = (mode === 'fpv' || mode === 'online');
+    $('videoLayer').classList.toggle('hidden', !hasCam);
+    $('lrBackdrop').classList.toggle('hidden', hasCam);
+    $('secCamTools').classList.toggle('hidden', !hasCam);
+    $('rowMirror').classList.toggle('hidden', !hasCam);
+    $('rowBoost').classList.toggle('hidden', !hasCam);
+    $('btnWakeCam').classList.toggle('hidden', mode !== 'fpv');
+    $('btnEditOnline').classList.toggle('hidden', mode !== 'online');
+
+    $('vidSep').classList.toggle('hidden', !hasCam);
+    $('vidDot').classList.toggle('hidden', !hasCam);
+    $('vidTxt').classList.toggle('hidden', !hasCam);
+
+    link.connected = false;
+    link.espOnline = false;
+    link.camLive = false;
+    link.fps = 0;
+
+    clearCanvas();
+    $('videoPlaceholder').classList.remove('hidden');
+    $('videoWaitTxt').textContent = mode === 'online' ? 'Connecting video stream...' : 'Waiting for GX_W3666 Wi-Fi';
+
+    showScreen('cockpit');
+    if (nativeBridge && nativeBridge.setAppMode) {
+      try { nativeBridge.setAppMode(mode); } catch (_) {}
+    }
+    if (nativeBridge && nativeBridge.setImmersive) {
+      try { nativeBridge.setImmersive(); } catch (_) {}
+    }
+
+    if (mode === 'fpv') {
+      link.label = 'Connect Car';
+      renderStatusPill();
+      startVideoLoop('fpv');
+      startLocalStatusPoll();
+    } else if (mode === 'wifi_lr') {
+      link.label = 'Checking Wi-Fi...';
+      renderStatusPill();
+    } else if (mode === 'online') {
+      link.label = 'Car Offline';
+      renderStatusPill();
+      startVideoLoop('online');
+      startOnlineHealthPoll();
+    }
+
+    startCmdHeartbeat();
+  }
+
+  function returnToMenu() {
+    closeDrawer();
+    closeModals();
+    stopRecordingIfActive();
+    resetDriveInputs();
+    pushCommand(true, false);
+    stopAllLoops();
+    currentScreen = 'menu';
+    showScreen('menu');
+    if (nativeBridge && nativeBridge.setAppMode) {
+      try { nativeBridge.setAppMode('menu'); } catch (_) {}
     }
   }
 
-  function stopOnlineFrameLoop() {
-    onlineVid.running = false;
-    onlineVid.gen++;
-    clearTimeout(onlineVid.timer);
-    onlineVid.timer = null;
-    if (onlineVid.ctrl) {
-      try { onlineVid.ctrl.abort(); } catch (_) {}
-      onlineVid.ctrl = null;
-    }
-    img.removeAttribute('src');
-    revokeOnlineUrl();
-  }
-
-  async function fetchNextOnlineFrame(gen) {
-    if (!onlineVid.running || gen !== onlineVid.gen || cfg.appMode !== 'online' || !cfg.onlineUrl) return;
-    if (onlineVid.ctrl) {
-      try { onlineVid.ctrl.abort(); } catch (_) {}
-    }
-    const ctrl = new AbortController();
-    onlineVid.ctrl = ctrl;
-    const url = cfg.onlineUrl + '/frame.jpg?pin=' + encodeURIComponent(cfg.onlinePin || '1234');
-    try {
-      const r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
-      if (!r.ok || !onlineVid.running || gen !== onlineVid.gen) {
-        if (onlineVid.running && gen === onlineVid.gen) {
-          onlineVid.timer = setTimeout(() => fetchNextOnlineFrame(gen), 350);
-        }
-        return;
-      }
-      const blob = await r.blob();
-      if (!onlineVid.running || gen !== onlineVid.gen) return;
-      const objUrl = URL.createObjectURL(blob);
-      revokeOnlineUrl();
-      onlineVid.objUrl = objUrl;
-      img.removeAttribute('crossorigin');
-      img.src = objUrl;
-    } catch (_) {
-      if (onlineVid.running && gen === onlineVid.gen) {
-        onlineVid.timer = setTimeout(() => fetchNextOnlineFrame(gen), 350);
-      }
-    }
-  }
-
-  function startOnlineFrameLoop() {
-    stopOnlineFrameLoop();
-    if (!cfg.onlineUrl || !cfg.camEnabled) return;
-    onlineVid.running = true;
-    fetchNextOnlineFrame(onlineVid.gen);
-  }
-
-  async function setCamEnabled(on, syncBackend = true) {
-    cfg.camEnabled = !!on;
-    saveCfg();
-    applyCamAndViewUI();
-    if (cfg.appMode === 'online') {
-      if (cfg.camEnabled && cfg.onlineUrl) {
-        startOnlineFrameLoop();
-      } else {
-        stopOnlineFrameLoop();
-      }
-      return;
-    }
-    stopOnlineFrameLoop();
-    if (syncBackend) {
-      try { await fetch('/cam?on=' + (cfg.camEnabled ? 1 : 0), { cache: 'no-store' }); } catch (_) {}
-    }
-    if (cfg.camEnabled) {
-      img.removeAttribute('crossorigin');
-      img.src = '/stream?t=' + Date.now();
-    } else {
-      img.removeAttribute('src');
-    }
-  }
-
-  $('btnCamToggle').addEventListener('click', () => {
-    tick(18, cfg.camEnabled ? 380 : 640);
-    setCamEnabled(!cfg.camEnabled, true);
-  });
-
-  $('btnView').addEventListener('click', () => {
-    const idx = VIEW_ORDER.indexOf(cfg.viewMode);
-    cfg.viewMode = VIEW_ORDER[(idx + 1) % VIEW_ORDER.length];
-    saveCfg();
-    applyCamAndViewUI();
-    tick(14, 580);
-  });
-
-  $('miniMonitor').addEventListener('click', () => {
-    cfg.viewMode = 'fpv';
-    saveCfg();
-    applyCamAndViewUI();
-    tick(14, 620);
-  });
-
-  // ---------- Enhanced Video Canvas Renderer ----------
-  function buildFilter() {
-    const parts = [];
-    if (cfg.sharpen) parts.push('url(#unsharp)');
-    if (cfg.lowLight) parts.push('brightness(1.16) contrast(1.14) saturate(1.08)');
-    return parts.length ? parts.join(' ') : 'none';
-  }
-
-  function renderFrame() {
-    if (!cfg.camEnabled) return;
-    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-      const useEnhance = cfg.appMode !== 'online';
-      const srcW = img.naturalWidth;
-      const srcH = cfg.edgeTrim ? Math.max(1, img.naturalHeight - 10) : img.naturalHeight;
-      const scale = (useEnhance && cfg.upscale2x) ? 2 : 1;
-      const dstW = srcW * scale, dstH = srcH * scale;
-      if (canvas.width !== dstW || canvas.height !== dstH) {
-        canvas.width = dstW; canvas.height = dstH;
-      }
-      videoWait.classList.add('hidden');
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = useEnhance ? 'high' : 'low';
-      ctx.filter = useEnhance ? buildFilter() : 'none';
-      if (cfg.mirrored) {
-        ctx.translate(dstW, 0);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(img, 0, 0, srcW, srcH, 0, 0, dstW, dstH);
-      ctx.restore();
-    }
-  }
-  function renderLoop() {
-    if (cfg.appMode !== 'online') renderFrame();
-    requestAnimationFrame(renderLoop);
-  }
-  img.addEventListener('load', () => {
-    renderFrame();
-    revokeOnlineUrl();
-    if (cfg.appMode === 'online' && onlineVid.running) {
-      const g = onlineVid.gen;
-      clearTimeout(onlineVid.timer);
-      onlineVid.timer = setTimeout(() => fetchNextOnlineFrame(g), 35);
-    }
-  });
-  img.addEventListener('error', () => {
-    revokeOnlineUrl();
-    if (cfg.appMode === 'online' && onlineVid.running) {
-      const g = onlineVid.gen;
-      clearTimeout(onlineVid.timer);
-      onlineVid.timer = setTimeout(() => fetchNextOnlineFrame(g), 350);
-    }
-  });
-  requestAnimationFrame(renderLoop);
-
-  // ---------- Camera Status Poll & Wake ----------
-  async function pollCam() {
-    if (cfg.appMode === 'online') {
-      if (!cfg.onlineUrl) {
-        $('camLed').classList.remove('on');
-        $('camTxt').textContent = 'VIDEO: NO URL';
-        setBleUI(false, 'CAR (MQTT): OFFLINE');
-        return;
-      }
-      try {
-        const url = cfg.onlineUrl + '/health?pin=' + encodeURIComponent(cfg.onlinePin || '1234');
-        const r = await fetch(url, { cache: 'no-store' });
-        if (!r.ok) {
-          $('camLed').classList.remove('on');
-          $('camTxt').textContent = (r.status === 401) ? 'VIDEO: PIN ERR' : ('VIDEO: HTTP ' + r.status);
-          setBleUI(false, 'CAR (MQTT): OFFLINE');
-          return;
-        }
-        const h = await r.json();
-        const c = h.camera || {};
-        const rel = h.relay || {};
-        const camOnline = (typeof h.cameraOnline === 'boolean') ? h.cameraOnline : !!c.connected;
-        const camFps = (typeof h.cameraFps === 'number') ? h.cameraFps : Number(c.fps || 0);
-        const espOnline = (typeof h.esp32Online === 'boolean') ? h.esp32Online : !!rel.esp_online;
-        $('camLed').classList.toggle('on', camOnline);
-        $('camTxt').textContent = camOnline ? ('VIDEO: LIVE (' + camFps.toFixed(1) + ')') : 'VIDEO: OFF';
-        setBleUI(espOnline, espOnline ? 'CAR (MQTT): ONLINE' : 'CAR (MQTT): OFFLINE');
-        if (camOnline && !onlineVid.running && cfg.camEnabled) {
-          startOnlineFrameLoop();
-        }
-        if (camOnline || (c.frames || 0) > 0) videoWait.classList.add('hidden');
-      } catch (_) {
-        $('camLed').classList.remove('on');
-        $('camTxt').textContent = 'VIDEO: OFF';
-        setBleUI(false, 'CAR (MQTT): OFFLINE');
-      }
-      return;
-    }
-    if (!cfg.camEnabled) {
-      $('camLed').classList.remove('on');
-      $('camTxt').textContent = 'CAM OFF';
-      return;
-    }
-    try {
-      const r = await fetch('/status', { cache: 'no-store' });
-      if (!r.ok) return;
-      const s = await r.json();
-      $('camLed').classList.toggle('on', !!s.connected);
-      $('camTxt').textContent = s.connected ? (Number(s.fps || 0).toFixed(1) + ' FPS') : 'WAIT';
-      if (cfg.camEnabled && !s.connected && (s.frames || 0) === 0) {
-        videoWait.classList.remove('hidden');
-      }
-    } catch (_) {
-      $('camLed').classList.remove('on');
-      $('camTxt').textContent = 'OFFLINE';
-    }
-  }
-  setInterval(pollCam, 1100);
-
-  async function wakeCamera() {
-    tick(14, 600);
-    if (cfg.appMode === 'online' && cfg.onlineUrl) {
-      try {
-        await fetch(cfg.onlineUrl + '/wake?pin=' + encodeURIComponent(cfg.onlinePin || '1234'), { cache: 'no-store' });
-      } catch (_) {}
-      startOnlineFrameLoop();
-      showToast('Online relay wake sent', 1800);
-      return;
-    }
-    if (!cfg.camEnabled) {
-      await setCamEnabled(true, true);
-    } else {
-      try { await fetch('/wake', { cache: 'no-store' }); } catch (_) {}
-      img.removeAttribute('crossorigin');
-      img.src = '/stream?t=' + Date.now();
-    }
-    showToast('Camera wake sent (20 36 01)', 1800);
-  }
-  $('camPill').addEventListener('click', wakeCamera);
-  $('btnWakeCam').addEventListener('click', wakeCamera);
-
-  // ---------- Motor Telemetry UI ----------
-  function setBarPair(bar1, val1, bar2, val2, pct) {
-    const txt = (pct > 0 ? '+' : '') + pct + '%';
-    val1.textContent = txt; val2.textContent = txt;
-    const w = Math.min(50, Math.abs(pct) / 2);
-    const left = pct >= 0 ? '50%' : (50 - w) + '%';
-    const bg = pct >= 0 ? '#f59e0b' : '#ef4444';
-    [bar1, bar2].forEach(b => { b.style.left = left; b.style.width = w + '%'; b.style.background = bg; });
-  }
-  function updateMotorsUI(lPct, rPct) {
-    setBarPair($('barL'), $('valL'), $('hwBarL'), $('hwValL'), lPct);
-    setBarPair($('barR'), $('valR'), $('hwBarR'), $('hwValR'), rPct);
-  }
-
-  function syncSmokeUI(on) {
-    state.smoke = !!on;
-    $('btnSmoke').classList.toggle('on', state.smoke);
-    $('smokeLbl').textContent = state.smoke ? 'SMOKE ON' : 'SMOKE';
-  }
-
-  // ---------- Native Android BLE/Wi-Fi + Web Bluetooth Fallback ----------
-  function setBleUI(connected, label) {
-    ble.connected = !!connected;
-    $('bleLed').classList.toggle('on', ble.connected);
-    $('btnBle').classList.toggle('ble-ok', ble.connected);
-    $('bleTxt').textContent = label || (ble.connected ? 'CONNECTED' : 'CONNECT CAR');
-    if (!ble.connected) updateMotorsUI(0, 0);
-  }
-
-  window.onNativeTransport = (connected, mode, label) => {
-    setBleUI(connected, label);
-    if (connected) sendBlePacket(false, false);
-  };
-  window.onNativeTelemetry = (lPct, rPct, smokeOn) => {
-    updateMotorsUI(lPct, rPct);
-    syncSmokeUI(!!smokeOn);
-  };
-
-  function onTelemetryChanged(ev) {
-    const dv = ev.target.value;
-    if (!dv || dv.byteLength < 3) return;
-    updateMotorsUI(dv.getInt8(0), dv.getInt8(1));
-    syncSmokeUI(dv.getUint8(2) === 1);
-  }
-
-  async function connectBLE() {
-    tick(18, 620);
-    if (cfg.appMode === 'online') {
-      pollCam();
-      showToast('Checking Online Relay...', 1500);
-      return;
-    }
-    if (cfg.appMode === 'wifi_lr' && nativeBridge && typeof nativeBridge.probeWifi === 'function') {
-      nativeBridge.probeWifi();
-      return;
-    }
-    if (nativeBridge) {
-      nativeBridge.connect();
-      return;
-    }
-    if (!navigator.bluetooth) {
-      showToast('Web Bluetooth unavailable. Open in Android Chrome on http://127.0.0.1:8088.');
-      return;
-    }
-    if (ble.connected && ble.device && ble.device.gatt.connected) {
-      ble.device.gatt.disconnect();
-      return;
-    }
-    try {
-      const dev = await navigator.bluetooth.requestDevice({
-        filters: [{ name: 'RC-1-CAR' }, { services: [SVC_UUID] }],
-        optionalServices: [SVC_UUID]
-      });
-      ble.device = dev;
-      dev.addEventListener('gattserverdisconnected', () => {
-        ble.cmdChar = null; ble.telChar = null;
-        setBleUI(false);
-        showToast('BLE disconnected');
-      });
-      const server = await dev.gatt.connect();
-      const service = await server.getPrimaryService(SVC_UUID);
-      ble.cmdChar = await service.getCharacteristic(CMD_UUID);
-      ble.telChar = await service.getCharacteristic(TEL_UUID);
-      await ble.telChar.startNotifications();
-      ble.telChar.addEventListener('characteristicvaluechanged', onTelemetryChanged);
-      setBleUI(true);
-      showToast('Connected to RC-1-CAR over BLE', 2000);
-      sendBlePacket(false);
-    } catch (err) {
-      setBleUI(false);
-      if (err && err.name !== 'NotFoundError') showToast('BLE error: ' + err.message);
-    }
-  }
-  $('btnBle').addEventListener('click', connectBLE);
-
-  async function sendOnlineCommand(xOut, yOut, spd, flags, panOut, tiltOut, stopAll, centerCam) {
-    if (!cfg.onlineUrl) return;
-    if (onlineTx.sending) {
-      onlineTx.pending = true;
-      if (stopAll) onlineTx.pendingStop = true;
-      if (centerCam) onlineTx.pendingCenter = true;
-      return;
-    }
-    onlineTx.sending = true;
-    const smoke = (flags & 1) ? 1 : 0;
-    const stop = (flags & 2) ? 1 : 0;
-    const ctr = (flags & 4) ? 1 : 0;
-    const url =
-      cfg.onlineUrl +
-      '/cmd?pin=' + encodeURIComponent(cfg.onlinePin || '1234') +
-      '&x=' + xOut +
-      '&y=' + yOut +
-      '&spd=' + spd +
-      '&smoke=' + smoke +
-      '&stop=' + stop +
-      '&center=' + ctr +
-      '&pan=' + panOut +
-      '&tilt=' + tiltOut;
-    try {
-      const r = await fetch(url, { method: 'GET', cache: 'no-store' });
-      ble.lastTx = performance.now();
-      if (r.ok) {
-        const j = await r.json();
-        updateMotorsUI(j.l || 0, j.r || 0);
-        if (typeof j.smoke !== 'undefined') syncSmokeUI(!!j.smoke);
-        setBleUI(!!j.esp_online, j.esp_online ? 'CAR (MQTT): ONLINE' : 'CAR (MQTT): OFFLINE');
-      }
-    } catch (_) {
-    } finally {
-      onlineTx.sending = false;
-      if (onlineTx.pending) {
-        const pS = onlineTx.pendingStop;
-        const pC = onlineTx.pendingCenter;
-        onlineTx.pending = false; onlineTx.pendingStop = false; onlineTx.pendingCenter = false;
-        sendBlePacket(pS, pC);
-      }
-    }
-  }
-
-  async function sendBlePacket(stopAll = false, centerCam = false) {
-    const isOnline = cfg.appMode === 'online';
-    if (!isOnline && (!ble.connected || (!nativeBridge && !ble.cmdChar))) return;
-    if (!isOnline && ble.writing) {
-      ble.pending = true;
-      if (stopAll) ble.pendingStop = true;
-      if (centerCam) ble.pendingCenter = true;
-      return;
-    }
-    const xOut = stopAll ? 0 : Math.round(Math.max(-1, Math.min(1, state.x * (cfg.steer / 100) * (cfg.invS ? -1 : 1))) * 100);
-    const yOut = stopAll ? 0 : Math.round(Math.max(-1, Math.min(1, state.y * (cfg.invT ? -1 : 1))) * 100);
-    const spd  = Math.max(30, Math.min(100, cfg.speed));
-    const flags = (state.smoke && !stopAll ? 1 : 0) | (stopAll ? 2 : 0) | (centerCam ? 4 : 0);
-
-    const rawPan  = Math.max(15, Math.min(165, Math.round(state.pan)));
-    const rawTilt = Math.max(15, Math.min(165, Math.round(state.tilt)));
-    const panOut  = centerCam ? 90 : (cfg.invPan ? (180 - rawPan) : rawPan);
-    const tiltOut = centerCam ? 90 : (cfg.invTilt ? (180 - rawTilt) : rawTilt);
-
-    if (isOnline) {
-      sendOnlineCommand(xOut, yOut, spd, flags, panOut, tiltOut, stopAll, centerCam);
-      return;
-    }
-
-    if (nativeBridge) {
-      nativeBridge.sendCommand(xOut, yOut, spd, flags, panOut, tiltOut);
-      ble.lastTx = performance.now();
-      return;
-    }
-
-    const buf = new ArrayBuffer(6);
-    const dv = new DataView(buf);
-    dv.setInt8(0, xOut);
-    dv.setInt8(1, yOut);
-    dv.setUint8(2, spd);
-    dv.setUint8(3, flags);
-    dv.setUint8(4, panOut);
-    dv.setUint8(5, tiltOut);
-
-    ble.writing = true;
-    try {
-      await ble.cmdChar.writeValueWithoutResponse(buf);
-      ble.lastTx = performance.now();
-    } catch (_) {
-    } finally {
-      ble.writing = false;
-      if (ble.pending) {
-        const pStop = ble.pendingStop;
-        const pCtr = ble.pendingCenter;
-        ble.pending = false;
-        ble.pendingStop = false;
-        ble.pendingCenter = false;
-        sendBlePacket(pStop, pCtr);
-      }
-    }
-  }
-
-  setInterval(() => {
-    if (!ble.connected && cfg.appMode !== 'online') return;
-    const now = performance.now();
-    const moving = Math.abs(state.x) > 0.02 || Math.abs(state.y) > 0.02;
-    const idleGap = cfg.appMode === 'online' ? 350 : 200;
-    const moveGap = cfg.appMode === 'online' ? 85 : 48;
-    if ((moving && now - ble.lastTx >= moveGap) || (now - ble.lastTx >= idleGap)) {
-      sendBlePacket(false, false);
-    }
-  }, 25);
-
-  function pushNow(stopAll = false, centerCam = false) { sendBlePacket(stopAll, centerCam); }
-
-  $('btnSmoke').addEventListener('click', () => {
-    syncSmokeUI(!state.smoke);
-    tick(24, state.smoke ? 680 : 380);
-    pushNow(false);
-  });
-
-  $('btnStop').addEventListener('pointerdown', e => {
-    e.preventDefault();
-    tick(45, 260);
-    resetAll();
-    syncSmokeUI(false);
-    updateMotorsUI(0, 0);
-    pushNow(true);
-  });
-  window.addEventListener('blur', () => { resetAll(); pushNow(false); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { resetAll(); pushNow(false); } });
-
-  // ---------- Snapshot, Record, Fullscreen ----------
-  function saveBlobFile(blob, fname, mime) {
-    if (!blob) return;
-    if (nativeBridge && typeof nativeBridge.saveMedia === 'function') {
-      const fr = new FileReader();
-      fr.onloadend = () => {
-        if (typeof fr.result === 'string') nativeBridge.saveMedia(fr.result, fname, mime);
-      };
-      fr.readAsDataURL(blob);
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = fname; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }
-
-  $('btnSnap').addEventListener('click', async () => {
-    if (!cfg.camEnabled) return;
-    tick(16, 640);
-    const fname = 'rc1_' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
-    if (img.naturalWidth > 0) {
-      renderFrame();
-      canvas.toBlob(blob => saveBlobFile(blob, fname, 'image/jpeg'), 'image/jpeg', 0.94);
-      return;
-    }
-    try {
-      const r = await fetch('/frame.jpg', { cache: 'no-store' });
-      if (!r.ok) return;
-      saveBlobFile(await r.blob(), fname, 'image/jpeg');
-    } catch (_) {}
-  });
-
-  function fmtTime(sec) {
-    return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
-  }
-  $('btnRec').addEventListener('click', () => {
-    if (!cfg.camEnabled) return;
-    tick(16, 560);
-    if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
-    if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
-      showToast('MediaRecorder not supported in this browser.');
-      return;
-    }
-    renderFrame();
-    const stream = canvas.captureStream(30);
-    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-      ? 'video/webm;codecs=vp9'
-      : (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '');
-    recChunks = [];
-    recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-    recorder.ondataavailable = e => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
-    recorder.onstop = () => {
-      clearInterval(recTimer);
-      $('btnRec').classList.remove('rec');
-      $('recLbl').textContent = 'REC';
-      if (!recChunks.length) return;
-      const blob = new Blob(recChunks, { type: 'video/webm' });
-      const fname = 'rc1_' + new Date().toISOString().replace(/[:.]/g, '-') + '.webm';
-      saveBlobFile(blob, fname, 'video/webm');
-    };
-    recorder.start(250);
-    recStart = Date.now();
-    $('btnRec').classList.add('rec');
-    $('recLbl').textContent = '00:00';
-    recTimer = setInterval(() => {
-      $('recLbl').textContent = fmtTime(Math.floor((Date.now() - recStart) / 1000));
-    }, 500);
-  });
-
-  $('btnFull').addEventListener('click', async () => {
-    tick(16, 620);
-    if (nativeBridge && typeof nativeBridge.setImmersive === 'function') {
-      nativeBridge.setImmersive();
-      return;
-    }
-    const d = document, el = d.documentElement;
-    const fs = d.fullscreenElement || d.webkitFullscreenElement;
-    if (fs) { try { await (d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen()); } catch (_) {} return; }
-    const req = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (req) {
-      try {
-        await req.call(el);
-        if (screen.orientation && screen.orientation.lock) {
-          try { await screen.orientation.lock('landscape'); } catch (_) {}
-        }
-        return;
-      } catch (_) {}
-    }
-    showToast('Tap browser menu -> Add to Home Screen for full screen.');
-  });
-
-  // ---------- Mode & Settings ----------
-  function syncSettingsUI() {
-    $('lblSpeed').textContent = cfg.speed + '%';
-    $('spdBadge').textContent = cfg.speed + '%';
-    $('lblSteer').textContent = cfg.steer + '%';
-    $('lblAlpha').textContent = cfg.outlineAlpha + '%';
-    $('rngAlpha').value = cfg.outlineAlpha;
-    document.documentElement.style.setProperty('--outline-alpha', (cfg.outlineAlpha / 100).toFixed(2));
-    $('chkHap').checked = cfg.haptic;
-    $('chkRum').checked = cfg.rumble;
-    $('chkSnd').checked = cfg.sound;
-    $('chkSwap').checked = cfg.swap;
-    $('chkInvS').checked = cfg.invS;
-    $('chkInvT').checked = cfg.invT;
-    $('chkInvPan').checked = cfg.invPan;
-    $('chkInvTilt').checked = cfg.invTilt;
-    $('chkSharp').checked = cfg.sharpen;
-    $('chkBoost').checked = cfg.lowLight;
-    $('chkTrim').checked = cfg.edgeTrim;
-    $('chkUp').checked = cfg.upscale2x;
-    $('chkMir').checked = cfg.mirrored;
-    $('chassis').classList.toggle('swapped', cfg.swap);
-    $('cfgStaSsid').value = cfg.staSsid || '';
-    $('cfgCarId').value = cfg.carId || 'rc1-car';
-    $('cfgCarPin').value = cfg.carPin || '1234';
-    $('inpOnlineUrl').value = cfg.onlineUrl || '';
-    $('inpOnlinePin').value = cfg.onlinePin || '1234';
-    applyCamAndViewUI();
-  }
-
-  // ---------- 3-Mode Launch & Home Wi-Fi NVS Setup ----------
-  const modeGate = $('modeGate');
-  function enterLaunchMode(modeName, closeGate = true) {
-    cfg.appMode = modeName;
-    saveCfg();
-    document.body.classList.remove('launch-fpv', 'launch-wifi_lr', 'launch-online');
-    document.body.classList.add('launch-' + modeName);
-
-    const lblMap = { fpv: 'MODE: FPV', wifi_lr: 'MODE: WI-FI', online: 'MODE: ONLINE' };
-    $('btnModeGate').textContent = lblMap[modeName] || 'MODE';
-
-    document.querySelectorAll('.mode-card').forEach(c => c.classList.toggle('active', c.dataset.launch === modeName));
-
-    if (nativeBridge && typeof nativeBridge.setAppMode === 'function') {
-      nativeBridge.setAppMode(modeName);
-    }
-
-    if (modeName === 'online') {
-      cfg.onlineUrl = ($('inpOnlineUrl').value || cfg.onlineUrl || '').trim().replace(/\/+$/, '');
-      cfg.onlinePin = ($('inpOnlinePin').value || cfg.onlinePin || '1234').trim() || '1234';
-      saveCfg();
-      if (!cfg.onlineUrl) {
-        showToast('Enter Cloudflare Tunnel URL (https://...trycloudflare.com)');
-        return;
-      }
-      setBleUI(false, 'CAR (MQTT): OFFLINE');
-      setCamEnabled(true, false);
-      videoWait.querySelector('strong').textContent = 'ONLINE RELAY FEED';
-      videoWait.querySelector('span').textContent = 'Connecting to ' + cfg.onlineUrl + ' ...';
-      pollCam();
-    } else if (modeName === 'wifi_lr') {
-      stopOnlineFrameLoop();
-      setBleUI(false, 'WIFI AP');
-      setCamEnabled(false, true);
-    } else {
-      stopOnlineFrameLoop();
-      setBleUI(false, 'CONNECT CAR');
-      videoWait.querySelector('strong').textContent = 'GX_W3666 FPV FEED';
-      videoWait.querySelector('span').textContent = 'Waiting for UDP stream from 192.168.18.1:7070...';
-      setCamEnabled(true, true);
-    }
-
-    if (closeGate) modeGate.classList.remove('open');
-    tick(18, 600);
-  }
-
-  $('btnModeGate').addEventListener('click', () => {
-    resetAll(); pushNow(false);
-    $('inpOnlineUrl').value = cfg.onlineUrl || '';
-    $('inpOnlinePin').value = cfg.onlinePin || '1234';
-    modeGate.classList.add('open');
-    tick(14, 540);
-  });
-  $('btnOpenModeFromSet').addEventListener('click', () => {
-    $('modalBg').classList.remove('open');
-    modeGate.classList.add('open');
-  });
-  $('btnCloseGate').addEventListener('click', () => modeGate.classList.remove('open'));
-  $('cardFpv').addEventListener('click', () => enterLaunchMode('fpv', true));
-  $('cardWifi').addEventListener('click', () => enterLaunchMode('wifi_lr', true));
-  $('btnLaunchOnline').addEventListener('click', e => {
-    e.stopPropagation();
-    enterLaunchMode('online', true);
-  });
-
-  window.onNativeWifiStatus = (jsonStr) => {
-    try {
-      const s = (typeof jsonStr === 'string') ? JSON.parse(jsonStr) : jsonStr;
-      const badge = $('wifiStatusBadge');
-      if (!badge || !s) return;
-      const staOk = !!s.sta_connected;
-      const mqttOk = !!s.mqtt_connected;
-      const ssid = s.sta_ssid || '(none)';
-      const ip = s.sta_ip || '0.0.0.0';
-      const carId = s.car_id || 'rc1-car';
-      badge.classList.toggle('ok', staOk && mqttOk);
-      badge.textContent = staOk
-        ? `STA: ${ssid} (${ip}) | MQTT: ${mqttOk ? 'ONLINE' : 'CONNECTING'} | ID: ${carId}`
-        : `STA: Disconnected (SSID: ${ssid}) | ID: ${carId}`;
-      if (s.sta_ssid && !$('cfgStaSsid').value) $('cfgStaSsid').value = s.sta_ssid;
-      if (s.car_id) $('cfgCarId').value = s.car_id;
-    } catch (_) {}
-  };
-
-  window.goBackToMenu = () => {
-    if ($('crashModal').classList.contains('open')) {
-      $('crashModal').classList.remove('open');
+  window.goBackToMenu = function () {
+    if ($('modalWifi').classList.contains('open') || $('modalCrash').classList.contains('open')) {
+      closeModals();
       return true;
     }
-    if ($('modalBg').classList.contains('open')) {
-      $('modalBg').classList.remove('open');
+    if ($('drawerSettings').classList.contains('open')) {
+      closeDrawer();
       return true;
     }
-    if (!modeGate.classList.contains('open')) {
-      resetAll();
-      pushNow(false);
-      stopOnlineFrameLoop();
-      if (nativeBridge && typeof nativeBridge.setAppMode === 'function') {
-        nativeBridge.setAppMode('menu');
-      }
-      $('inpOnlineUrl').value = cfg.onlineUrl || '';
-      $('inpOnlinePin').value = cfg.onlinePin || '1234';
-      modeGate.classList.add('open');
+    if (currentScreen !== 'menu') {
+      returnToMenu();
       return true;
     }
     return false;
   };
 
-  async function refreshWifiStatus() {
-    if (nativeBridge && typeof nativeBridge.readWifiStatus === 'function') {
-      nativeBridge.readWifiStatus();
-      return;
-    }
-    try {
-      const r = await fetch('http://192.168.4.1/wifi-status', { cache: 'no-store' });
-      if (r.ok) window.onNativeWifiStatus(await r.text());
-    } catch (_) {}
-  }
+  window.onNativeTransport = function (connected, mode, label) {
+    if (currentScreen === 'online') return;
+    link.connected = !!connected;
+    link.mode = String(mode || 'none');
+    link.label = String(label || (connected ? 'Connected' : 'Connect Car'));
+    renderStatusPill();
+  };
 
-  $('btnRefreshWifiStatus').addEventListener('click', () => {
-    tick(14);
-    refreshWifiStatus();
-  });
-
-  $('btnPushWifiCfg').addEventListener('click', async () => {
-    const ssid = $('cfgStaSsid').value.trim();
-    const pass = $('cfgStaPass').value;
-    const carId = $('cfgCarId').value.trim() || 'rc1-car';
-    const pin = $('cfgCarPin').value.trim() || '1234';
-    cfg.staSsid = ssid; cfg.carId = carId; cfg.carPin = pin;
-    saveCfg();
-    tick(18, 640);
-    if (nativeBridge && typeof nativeBridge.sendWifiConfig === 'function') {
-      nativeBridge.sendWifiConfig(ssid, pass, carId, pin);
-      return;
+  window.onNativeTelemetry = function (leftPct, rightPct, smokeOn) {
+    updateMotorMeters(leftPct, rightPct);
+    if (typeof smokeOn === 'boolean' && state.smoke !== smokeOn) {
+      state.smoke = smokeOn;
+      $('btnSmoke').classList.toggle('on', state.smoke);
     }
+  };
+
+  window.onNativeWifiStatus = function (jsonStr) {
     try {
-      const r = await fetch('http://192.168.4.1/wifi-config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ssid, pass, carId, pin })
-      });
-      showToast(r.ok ? 'Home Wi-Fi saved to ESP32' : 'ESP32 rejected Wi-Fi config');
+      const d = JSON.parse(jsonStr);
+      const ip = d.ip || d.sta_ip || 'none';
+      const ssid = d.ssid || d.sta_ssid || '(unset)';
+      const mqtt = (d.mqtt || d.mqtt_connected) ? 'MQTT Online' : 'MQTT Offline';
+      $('wifiStatusBox').textContent = `SSID: ${ssid} | IP: ${ip} | ${mqtt}`;
     } catch (_) {
-      showToast('Connect BLE or RC-Car-ESP32 Wi-Fi first');
+      $('wifiStatusBox').textContent = String(jsonStr || 'No response');
     }
-  });
+  };
 
-  function applyMode(m) {
-    cfg.mode = m; saveCfg(); resetAll();
-    document.querySelectorAll('.ctrl').forEach(el => el.classList.remove('active'));
-    document.querySelectorAll('.ctrl-' + m).forEach(el => el.classList.add('active'));
-    document.querySelectorAll('.seg-btn[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
-    if (m === 'gyro') enableGyro();
-    tick(16, 540);
-  }
-  document.querySelectorAll('.seg-btn[data-mode]').forEach(b => b.addEventListener('click', () => applyMode(b.dataset.mode)));
+  function renderStatusPill() {
+    const pill = $('btnStatusPill');
+    const cDot = $('carDot');
+    const cTxt = $('carTxt');
+    const vDot = $('vidDot');
+    const vTxt = $('vidTxt');
 
-  document.querySelectorAll('.set-view-btn').forEach(b => b.addEventListener('click', () => {
-    cfg.viewMode = b.dataset.view;
-    saveCfg();
-    applyCamAndViewUI();
-    tick(14, 580);
-  }));
-  document.querySelectorAll('.set-fit-btn').forEach(b => b.addEventListener('click', () => {
-    cfg.vidFit = b.dataset.fit;
-    saveCfg();
-    applyCamAndViewUI();
-    tick(14, 560);
-  }));
+    pill.classList.remove('live', 'busy');
+    cDot.className = 'dot';
+    vDot.className = 'dot' + ((currentScreen === 'fpv' || currentScreen === 'online') ? '' : ' hidden');
 
-  $('btnSet').addEventListener('click', () => {
-    tick(14); resetAll(); pushNow(false);
-    $('modalBg').classList.add('open');
-    refreshWifiStatus();
-  });
-  $('btnCloseSet').addEventListener('click', () => { tick(14); $('modalBg').classList.remove('open'); });
-  $('modalBg').addEventListener('click', e => { if (e.target === $('modalBg')) $('modalBg').classList.remove('open'); });
-
-  $('spdDown').addEventListener('click', () => { cfg.speed = Math.max(30, cfg.speed - 5); saveCfg(); syncSettingsUI(); tick(14); });
-  $('spdUp').addEventListener('click', () => { cfg.speed = Math.min(100, cfg.speed + 5); saveCfg(); syncSettingsUI(); tick(14); });
-  $('strDown').addEventListener('click', () => { cfg.steer = Math.max(40, cfg.steer - 5); saveCfg(); syncSettingsUI(); tick(14); });
-  $('strUp').addEventListener('click', () => { cfg.steer = Math.min(100, cfg.steer + 5); saveCfg(); syncSettingsUI(); tick(14); });
-  $('rngAlpha').addEventListener('input', e => { cfg.outlineAlpha = +e.target.value; saveCfg(); syncSettingsUI(); });
-  $('chkHap').addEventListener('change', e => { cfg.haptic = e.target.checked; saveCfg(); tick(18); });
-  $('chkRum').addEventListener('change', e => { cfg.rumble = e.target.checked; saveCfg(); tick(20, 420); });
-  $('chkSnd').addEventListener('change', e => { cfg.sound = e.target.checked; saveCfg(); tick(16, 660); });
-  $('chkSwap').addEventListener('change', e => { cfg.swap = e.target.checked; saveCfg(); syncSettingsUI(); tick(16); });
-  $('chkInvS').addEventListener('change', e => { cfg.invS = e.target.checked; saveCfg(); tick(14); });
-  $('chkInvT').addEventListener('change', e => { cfg.invT = e.target.checked; saveCfg(); tick(14); });
-  $('chkInvPan').addEventListener('change', e => { cfg.invPan = e.target.checked; saveCfg(); tick(14); pushNow(false, false); });
-  $('chkInvTilt').addEventListener('change', e => { cfg.invTilt = e.target.checked; saveCfg(); tick(14); pushNow(false, false); });
-  $('chkSharp').addEventListener('change', e => { cfg.sharpen = e.target.checked; saveCfg(); renderFrame(); });
-  $('chkBoost').addEventListener('change', e => { cfg.lowLight = e.target.checked; saveCfg(); renderFrame(); });
-  $('chkTrim').addEventListener('change', e => { cfg.edgeTrim = e.target.checked; saveCfg(); renderFrame(); });
-  $('chkUp').addEventListener('change', e => { cfg.upscale2x = e.target.checked; saveCfg(); renderFrame(); });
-  $('chkMir').addEventListener('change', e => { cfg.mirrored = e.target.checked; saveCfg(); renderFrame(); });
-
-  // ---------- MODE 1: Dual 3D Joysticks ----------
-  function bindAxisStick(well, cap, axis) {
-    let pid = null, lastNotch = 0;
-    function update(cx, cy) {
-      const d = toLocalDelta(well, cx, cy);
-      const maxR = Math.min(d.w, d.h) * 0.31;
-      let v = 0;
-      if (axis === 'y') {
-        const dy = Math.max(-maxR, Math.min(maxR, d.dy));
-        cap.style.transform = `translate(0px,${dy}px)`;
-        v = -dy / maxR;
-        state.y = Math.abs(v) < 0.08 ? 0 : v;
+    if (currentScreen === 'online') {
+      if (link.espOnline) {
+        pill.classList.add('live');
+        cDot.classList.add('blue');
+        cTxt.textContent = 'Car Online';
       } else {
-        const dx = Math.max(-maxR, Math.min(maxR, d.dx));
-        cap.style.transform = `translate(${dx}px,0px)`;
-        v = dx / maxR;
-        state.x = Math.abs(v) < 0.08 ? 0 : v;
+        cDot.classList.add('amber');
+        cTxt.textContent = 'Car Offline';
       }
-      const notch = Math.round(v * 6);
-      if (notch !== lastNotch) {
-        lastNotch = notch;
-        const mag = Math.abs(notch);
-        if (mag === 6) moveTick(28, 360, true);
-        else if (mag === 0) moveTick(16, 460, true);
-        else moveTick(10 + mag, 480 + mag * 25, false);
+      if (link.camLive) {
+        vDot.classList.add('green');
+        vTxt.textContent = link.fps > 0 ? `${Math.round(link.fps)} FPS` : 'Live';
+      } else {
+        vDot.classList.add('red');
+        vTxt.textContent = 'No Cam';
+      }
+    } else if (currentScreen === 'fpv') {
+      if (link.connected) {
+        pill.classList.add('live');
+        cDot.classList.add('green');
+        cTxt.textContent = link.label;
+      } else if (link.mode === 'scan') {
+        pill.classList.add('busy');
+        cDot.classList.add('amber');
+        cTxt.textContent = link.label;
+      } else {
+        cTxt.textContent = 'Connect Car';
+      }
+      if (link.camLive) {
+        vDot.classList.add('green');
+        vTxt.textContent = link.fps > 0 ? `${Math.round(link.fps)} FPS` : 'Live';
+      } else {
+        vTxt.textContent = 'No Cam';
+      }
+    } else if (currentScreen === 'wifi_lr') {
+      if (link.connected) {
+        pill.classList.add('live');
+        cDot.classList.add('green');
+        cTxt.textContent = 'Wi-Fi Ready';
+      } else {
+        cDot.classList.add('amber');
+        cTxt.textContent = 'Tap to Probe Wi-Fi';
       }
     }
-    well.addEventListener('pointerdown', e => {
-      e.preventDefault(); pid = e.pointerId; lastNotch = 0;
-      try { well.setPointerCapture(pid); } catch (_) {}
-      cap.classList.add('dragging'); moveTick(16, 520, true); update(e.clientX, e.clientY);
+  }
+
+  function updateMotorMeters(l, r) {
+    const setBar = (fillId, valId, pct) => {
+      const clamped = Math.max(-100, Math.min(100, Math.round(pct || 0)));
+      const fill = $(fillId);
+      const half = Math.abs(clamped) * 0.5;
+      if (clamped >= 0) {
+        fill.style.bottom = '50%';
+        fill.style.height = half + '%';
+        fill.style.background = 'var(--emerald)';
+      } else {
+        fill.style.bottom = (50 - half) + '%';
+        fill.style.height = half + '%';
+        fill.style.background = 'var(--amber)';
+      }
+      $(valId).textContent = clamped + '%';
+    };
+    setBar('lrFillL', 'lrValL', l);
+    setBar('lrFillR', 'lrValR', r);
+  }
+
+  // ---------- Leak-Free Video Loop ----------
+  const canvas = $('videoCanvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  let videoLoopToken = 0;
+  let videoAbort = null;
+  let videoTimer = null;
+  let fpsCount = 0;
+  let fpsWindowStart = performance.now();
+
+  function clearCanvas() {
+    if (canvas.width > 0 && canvas.height > 0) {
+      ctx.fillStyle = '#050608';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  function drawBitmapToCanvas(bmp) {
+    const w = bmp.width || 640;
+    const h = bmp.height || 480;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.save();
+    ctx.filter = cfg.lowLight ? 'brightness(1.28) contrast(1.12) saturate(1.08)' : 'none';
+    if (cfg.mirrored) {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(bmp, 0, 0, w, h);
+    ctx.restore();
+  }
+
+  function decodeAndDraw(blob) {
+    if (typeof createImageBitmap === 'function') {
+      return createImageBitmap(blob).then(bmp => {
+        try { drawBitmapToCanvas(bmp); } finally { bmp.close(); }
+      });
+    }
+    return new Promise((resolve, reject) => {
+      const objUrl = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try { drawBitmapToCanvas(img); } finally { URL.revokeObjectURL(objUrl); }
+        resolve();
+      };
+      img.onerror = err => {
+        URL.revokeObjectURL(objUrl);
+        reject(err);
+      };
+      img.src = objUrl;
     });
-    well.addEventListener('pointermove', e => { if (e.pointerId === pid) update(e.clientX, e.clientY); });
+  }
+
+  function startVideoLoop(mode) {
+    stopVideoLoop();
+    const token = ++videoLoopToken;
+    fpsCount = 0;
+    fpsWindowStart = performance.now();
+
+    const step = async () => {
+      if (token !== videoLoopToken) return;
+      const t0 = performance.now();
+      const ctrl = new AbortController();
+      videoAbort = ctrl;
+      const timeoutId = setTimeout(() => ctrl.abort(), 2400);
+
+      try {
+        const url = mode === 'online'
+          ? `${cfg.onlineUrl}/frame.jpg?pin=${encodeURIComponent(cfg.onlinePin)}`
+          : '/frame.jpg';
+        const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+        clearTimeout(timeoutId);
+        if (token !== videoLoopToken) return;
+
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        if (token !== videoLoopToken) return;
+        await decodeAndDraw(blob);
+
+        $('videoPlaceholder').classList.add('hidden');
+        link.camLive = true;
+        fpsCount++;
+        const now = performance.now();
+        if (now - fpsWindowStart >= 1000) {
+          link.fps = (fpsCount * 1000) / (now - fpsWindowStart);
+          fpsCount = 0;
+          fpsWindowStart = now;
+          renderStatusPill();
+        }
+        const minGap = mode === 'online' ? 65 : 38;
+        const wait = Math.max(8, minGap - (performance.now() - t0));
+        videoTimer = setTimeout(step, wait);
+      } catch (_) {
+        clearTimeout(timeoutId);
+        if (token !== videoLoopToken) return;
+        if (performance.now() - fpsWindowStart > 2800 && fpsCount === 0) {
+          link.camLive = false;
+          link.fps = 0;
+          renderStatusPill();
+        }
+        videoTimer = setTimeout(step, 550);
+      }
+    };
+    step();
+  }
+
+  function stopVideoLoop() {
+    videoLoopToken++;
+    clearTimeout(videoTimer);
+    videoTimer = null;
+    if (videoAbort) {
+      try { videoAbort.abort(); } catch (_) {}
+      videoAbort = null;
+    }
+  }
+
+  // ---------- Status / Health Polling ----------
+  let pollTimer = null;
+  let pollToken = 0;
+
+  function startLocalStatusPoll() {
+    stopPoll();
+    const token = ++pollToken;
+    const run = async () => {
+      if (token !== pollToken) return;
+      try {
+        const res = await fetch('/status', { cache: 'no-store' });
+        if (res.ok) {
+          const d = await res.json();
+          if (d && typeof d.connected === 'boolean') {
+            link.camLive = d.connected;
+            if (d.connected && d.fps) link.fps = d.fps;
+            renderStatusPill();
+          }
+        }
+      } catch (_) {}
+      if (token === pollToken) pollTimer = setTimeout(run, 1800);
+    };
+    run();
+  }
+
+  function startOnlineHealthPoll() {
+    stopPoll();
+    const token = ++pollToken;
+    const run = async () => {
+      if (token !== pollToken) return;
+      try {
+        const url = `${cfg.onlineUrl}/health?pin=${encodeURIComponent(cfg.onlinePin)}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (res.status === 401) {
+          showToast('Invalid PIN for Online Server', 2600);
+        } else if (res.ok) {
+          const d = await res.json();
+          link.espOnline = !!(d.esp32Online || (d.relay && d.relay.esp_online));
+          if (d.cameraOnline && d.cameraFps) link.fps = d.cameraFps;
+          renderStatusPill();
+        }
+      } catch (_) {}
+      if (token === pollToken) pollTimer = setTimeout(run, 2000);
+    };
+    run();
+  }
+
+  function stopPoll() {
+    pollToken++;
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+
+  // ---------- Command Dispatch ----------
+  let cmdTimer = null;
+  let lastCmdAt = 0;
+  let onlineCmdBusy = false;
+  let onlineCmdQueued = null;
+
+  function buildPacket(forceStop, forceCenter) {
+    const xRaw = forceStop ? 0 : (cfg.invS ? -state.x : state.x) * (cfg.steer / 100);
+    const yRaw = forceStop ? 0 : (cfg.invT ? -state.y : state.y);
+    const x = Math.max(-100, Math.min(100, Math.round(xRaw * 100)));
+    const y = Math.max(-100, Math.min(100, Math.round(yRaw * 100)));
+    const spd = Math.max(30, Math.min(100, Math.round(cfg.speed)));
+    const pan = Math.max(15, Math.min(165, Math.round(cfg.invPan ? (180 - state.pan) : state.pan)));
+    const tilt = Math.max(15, Math.min(165, Math.round(cfg.invTilt ? (180 - state.tilt) : state.tilt)));
+    const flags = (state.smoke ? 1 : 0) | (forceStop ? 2 : 0) | (forceCenter ? 4 : 0);
+    return { x, y, spd, flags, pan, tilt };
+  }
+
+  function pushCommand(forceStop = false, forceCenter = false) {
+    if (currentScreen === 'menu' || currentScreen === 'online_setup') return;
+    const now = performance.now();
+    const minInterval = currentScreen === 'online' ? 85 : 35;
+    if (!forceStop && !forceCenter && (now - lastCmdAt) < minInterval) return;
+    lastCmdAt = now;
+
+    const pkt = buildPacket(forceStop, forceCenter);
+    if (currentScreen === 'online') {
+      dispatchOnlineCmd(pkt, forceStop || forceCenter);
+    } else if (nativeBridge && nativeBridge.sendCommand) {
+      try {
+        nativeBridge.sendCommand(pkt.x, pkt.y, pkt.spd, pkt.flags, pkt.pan, pkt.tilt);
+      } catch (_) {}
+    }
+  }
+
+  function dispatchOnlineCmd(pkt, urgent) {
+    if (!cfg.onlineUrl) return;
+    if (urgent) onlineCmdQueued = null;
+    if (onlineCmdBusy && !urgent) {
+      onlineCmdQueued = pkt;
+      return;
+    }
+    onlineCmdBusy = true;
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 1400);
+    const url = `${cfg.onlineUrl}/cmd?pin=${encodeURIComponent(cfg.onlinePin)}`;
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-RC-Pin': cfg.onlinePin },
+      body: JSON.stringify(pkt),
+      cache: 'no-store',
+      signal: ctrl.signal
+    }).then(r => r.ok ? r.json() : null).then(d => {
+      if (d && typeof d.esp_online === 'boolean' && link.espOnline !== d.esp_online) {
+        link.espOnline = d.esp_online;
+        renderStatusPill();
+      }
+    }).catch(() => {}).finally(() => {
+      clearTimeout(tid);
+      onlineCmdBusy = false;
+      if (onlineCmdQueued) {
+        const next = onlineCmdQueued;
+        onlineCmdQueued = null;
+        dispatchOnlineCmd(next, false);
+      }
+    });
+  }
+
+  function startCmdHeartbeat() {
+    clearInterval(cmdTimer);
+    cmdTimer = setInterval(() => {
+      if (state.x !== 0 || state.y !== 0) {
+        pushCommand(false, false);
+      }
+    }, currentScreen === 'online' ? 240 : 140);
+  }
+
+  function stopAllLoops() {
+    stopVideoLoop();
+    stopPoll();
+    clearInterval(cmdTimer);
+    cmdTimer = null;
+    onlineCmdQueued = null;
+  }
+
+  // ---------- Snapshot & Recording ----------
+  let mediaRecorder = null;
+  let recChunks = [];
+
+  function takeSnapshot() {
+    if (!link.camLive || canvas.width === 0) {
+      showToast('No live video frame yet');
+      return;
+    }
+    try {
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const name = `RC1_${Date.now()}.jpg`;
+      if (nativeBridge && nativeBridge.saveMedia) {
+        nativeBridge.saveMedia(dataUrl, name, 'image/jpeg');
+      } else {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = name;
+        a.click();
+      }
+      tick(18);
+      showToast('Snapshot saved');
+    } catch (_) {
+      showToast('Snapshot failed');
+    }
+  }
+
+  function toggleRecording() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      stopRecordingIfActive();
+      return;
+    }
+    if (!link.camLive || !canvas.captureStream || typeof MediaRecorder === 'undefined') {
+      showToast('Recording unavailable');
+      return;
+    }
+    try {
+      recChunks = [];
+      const stream = canvas.captureStream(15);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
+      mediaRecorder = new MediaRecorder(stream, { mimeType: mime });
+      mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recChunks, { type: 'video/webm' });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const name = `RC1_${Date.now()}.webm`;
+          if (nativeBridge && nativeBridge.saveMedia && typeof reader.result === 'string') {
+            nativeBridge.saveMedia(reader.result, name, 'video/webm');
+          }
+        };
+        reader.readAsDataURL(blob);
+        $('btnRecIndicator').classList.add('hidden');
+        $('btnRec').textContent = 'Record';
+      };
+      mediaRecorder.start();
+      $('btnRecIndicator').classList.remove('hidden');
+      $('btnRec').textContent = 'Stop Rec';
+      closeDrawer();
+      showToast('Recording started');
+    } catch (_) {
+      showToast('Could not start recording');
+    }
+  }
+
+  function stopRecordingIfActive() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      try { mediaRecorder.stop(); } catch (_) {}
+    }
+  }
+
+  // ---------- Controls ----------
+  function bindAxisStick(well, cap, axis) {
+    let pid = null;
+    function update(cx, cy) {
+      const r = well.getBoundingClientRect();
+      const maxD = r.width * 0.34;
+      let val = axis === 'y'
+        ? -((cy - (r.top + r.height / 2)) / maxD)
+        : ((cx - (r.left + r.width / 2)) / maxD);
+      val = Math.max(-1, Math.min(1, val));
+      if (Math.abs(val) < 0.08) val = 0;
+      if (axis === 'y') {
+        state.y = val;
+        cap.style.transform = `translateY(${(-val * maxD).toFixed(1)}px)`;
+      } else {
+        state.x = val;
+        cap.style.transform = `translateX(${(val * maxD).toFixed(1)}px)`;
+      }
+      pushCommand(false, false);
+    }
     function end(e) {
       if (e && e.pointerId !== pid) return;
-      if (lastNotch !== 0) moveTick(14, 410, true);
-      pid = null; lastNotch = 0; cap.classList.remove('dragging'); cap.style.transform = 'translate(0,0)';
+      pid = null;
+      cap.classList.remove('active');
+      cap.style.transform = 'translate(0,0)';
       if (axis === 'y') state.y = 0; else state.x = 0;
-      pushNow(false);
+      pushCommand(state.x === 0 && state.y === 0, false);
     }
+    well.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      pid = e.pointerId;
+      try { well.setPointerCapture(pid); } catch (_) {}
+      cap.classList.add('active');
+      update(e.clientX, e.clientY);
+    });
+    well.addEventListener('pointermove', e => { if (e.pointerId === pid) update(e.clientX, e.clientY); });
     well.addEventListener('pointerup', end);
     well.addEventListener('pointercancel', end);
-    return () => { pid = null; lastNotch = 0; cap.classList.remove('dragging'); cap.style.transform = 'translate(0,0)'; };
-  }
-  const resetThrStick = bindAxisStick($('wellThr'), $('capThr'), 'y');
-  const resetStrStick = bindAxisStick($('wellStr'), $('capStr'), 'x');
-
-  // ---------- Camera Gimbal (SG90 Pan / Tilt) ----------
-  const ptzPad = $('ptzPad'), ptzDot = $('ptzDot'), ptzVal = $('ptzVal');
-  const rngPan = $('rngPan'), rngTilt = $('rngTilt');
-  let ptzPid = null, lastPtzNotchP = 90, lastPtzNotchT = 90;
-
-  function syncPtzUI() {
-    const p = Math.max(15, Math.min(165, Math.round(state.pan)));
-    const t = Math.max(15, Math.min(165, Math.round(state.tilt)));
-    state.pan = p; state.tilt = t;
-    rngPan.value = p;
-    rngTilt.value = t;
-    ptzVal.textContent = p + '\u00B0 / ' + t + '\u00B0';
-    const px = 12 + ((p - 15) / 150) * 76;
-    const py = 88 - ((t - 15) / 150) * 76;
-    ptzDot.style.left = px + '%';
-    ptzDot.style.top = py + '%';
+    return () => end(null);
   }
 
-  function ptzTick(p, t) {
-    const np = Math.round(p / 10), nt = Math.round(t / 10);
-    if (np !== lastPtzNotchP || nt !== lastPtzNotchT) {
-      lastPtzNotchP = np; lastPtzNotchT = nt;
-      moveTick(10, (p === 90 && t === 90) ? 620 : 530, false);
-    }
-  }
+  const resetThr = bindAxisStick($('wellThr'), $('capThr'), 'y');
+  const resetStr = bindAxisStick($('wellStr'), $('capStr'), 'x');
 
-  function updatePtzPad(cx, cy) {
-    const d = toLocalDelta(ptzPad, cx, cy);
-    const rx = Math.max(12, d.w * 0.42), ry = Math.max(12, d.h * 0.42);
-    const nx = Math.max(-1, Math.min(1, d.dx / rx));
-    const ny = Math.max(-1, Math.min(1, -d.dy / ry));
-    state.pan = Math.round(90 + nx * 75);
-    state.tilt = Math.round(90 + ny * 75);
-    syncPtzUI();
-    ptzTick(state.pan, state.tilt);
-    pushNow(false, false);
-  }
-
-  ptzPad.addEventListener('pointerdown', e => {
-    e.preventDefault(); ptzPid = e.pointerId;
-    try { ptzPad.setPointerCapture(ptzPid); } catch (_) {}
-    ptzPad.classList.add('dragging');
-    moveTick(14, 540, true);
-    updatePtzPad(e.clientX, e.clientY);
-  });
-  ptzPad.addEventListener('pointermove', e => { if (e.pointerId === ptzPid) updatePtzPad(e.clientX, e.clientY); });
-  function endPtzPad(e) {
-    if (e && e.pointerId !== ptzPid) return;
-    ptzPid = null;
-    ptzPad.classList.remove('dragging');
-    pushNow(false, false);
-  }
-  ptzPad.addEventListener('pointerup', endPtzPad);
-  ptzPad.addEventListener('pointercancel', endPtzPad);
-
-  rngPan.addEventListener('input', e => {
-    state.pan = +e.target.value;
-    syncPtzUI();
-    ptzTick(state.pan, state.tilt);
-    pushNow(false, false);
-  });
-  rngTilt.addEventListener('input', e => {
-    state.tilt = +e.target.value;
-    syncPtzUI();
-    ptzTick(state.pan, state.tilt);
-    pushNow(false, false);
-  });
-  $('btnCtrCam').addEventListener('click', () => {
-    state.pan = 90; state.tilt = 90;
-    lastPtzNotchP = 9; lastPtzNotchT = 9;
-    syncPtzUI();
-    tick(18, 660);
-    pushNow(false, true);
-  });
-  syncPtzUI();
-
-  // ---------- MODE 2 & GYRO: 3D Throttle Lever ----------
-  const leverRail = $('leverRail'), leverThumb = $('leverThumb');
-  let levPid = null, levNotch = 0;
-  function updateLever(cx, cy) {
-    const d = toLocalDelta(leverRail, cx, cy);
-    const maxY = d.h * 0.35;
-    const dy = Math.max(-maxY, Math.min(maxY, d.dy));
-    leverThumb.style.transform = `translateY(${dy}px)`;
-    const v = -dy / maxY;
-    state.y = Math.abs(v) < 0.08 ? 0 : v;
-    const notch = Math.round(v * 6);
-    if (notch !== levNotch) {
-      levNotch = notch;
-      const mag = Math.abs(notch);
-      if (mag === 6) moveTick(28, 360, true);
-      else if (mag === 0) moveTick(16, 460, true);
-      else moveTick(10 + mag, 480 + mag * 25, false);
-    }
-  }
-  leverRail.addEventListener('pointerdown', e => {
-    e.preventDefault(); levPid = e.pointerId; levNotch = 0;
-    try { leverRail.setPointerCapture(levPid); } catch (_) {}
-    leverThumb.classList.add('dragging'); moveTick(16, 520, true); updateLever(e.clientX, e.clientY);
-  });
-  leverRail.addEventListener('pointermove', e => { if (e.pointerId === levPid) updateLever(e.clientX, e.clientY); });
-  function endLever(e) {
-    if (e && e.pointerId !== levPid) return;
-    if (levNotch !== 0) moveTick(14, 410, true);
-    levPid = null; levNotch = 0; leverThumb.classList.remove('dragging'); leverThumb.style.transform = 'translateY(0)';
-    state.y = 0; pushNow(false);
-  }
-  leverRail.addEventListener('pointerup', endLever);
-  leverRail.addEventListener('pointercancel', endLever);
-
-  // ---------- MODE 2: 3D Steering Wheel ----------
-  const wheelWrap = $('wheelWrap'), wheelEl = $('wheelEl');
-  let whlPid = null, whlStart = 0, whlBase = 0, whlNotch = 0;
+  const wheelWrap = $('wheelWrap'), wheelRing = $('wheelRing');
+  let whlPid = null, whlStart = 0, whlBase = 0;
   function wheelAng(cx, cy) {
-    const d = toLocalDelta(wheelWrap, cx, cy);
-    return Math.atan2(d.dy, d.dx) * 180 / Math.PI;
+    const r = wheelWrap.getBoundingClientRect();
+    return Math.atan2(cy - (r.top + r.height / 2), cx - (r.left + r.width / 2)) * 180 / Math.PI;
+  }
+  function endWheel(e) {
+    if (e && e.pointerId !== whlPid) return;
+    whlPid = null;
+    wheelRing.style.transform = 'rotate(0deg)';
+    state.x = 0;
+    pushCommand(state.y === 0, false);
   }
   wheelWrap.addEventListener('pointerdown', e => {
-    e.preventDefault(); whlPid = e.pointerId; whlNotch = 0;
+    e.preventDefault();
+    whlPid = e.pointerId;
     try { wheelWrap.setPointerCapture(whlPid); } catch (_) {}
-    wheelEl.classList.add('dragging'); whlStart = wheelAng(e.clientX, e.clientY); whlBase = state.x * 110;
-    moveTick(16, 520, true);
+    whlStart = wheelAng(e.clientX, e.clientY);
+    whlBase = state.x * 110;
   });
   wheelWrap.addEventListener('pointermove', e => {
     if (e.pointerId !== whlPid) return;
-    let diff = wheelAng(e.clientX, e.clientY) - whlStart;
-    if (diff > 180) diff -= 360;
-    if (diff < -180) diff += 360;
-    const deg = Math.max(-110, Math.min(110, whlBase + diff));
-    wheelEl.style.transform = `rotate(${deg}deg)`;
-    state.x = Math.abs(deg) < 6 ? 0 : deg / 110;
-    const notch = Math.round((deg / 110) * 7);
-    if (notch !== whlNotch) {
-      whlNotch = notch;
-      const mag = Math.abs(notch);
-      if (mag === 7) moveTick(28, 360, true);
-      else if (mag === 0) moveTick(16, 460, true);
-      else moveTick(9 + mag, 480 + mag * 22, false);
-    }
+    let d = wheelAng(e.clientX, e.clientY) - whlStart;
+    while (d > 180) d -= 360;
+    while (d < -180) d += 360;
+    const deg = Math.max(-110, Math.min(110, whlBase + d));
+    wheelRing.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    state.x = Math.abs(deg) < 8 ? 0 : deg / 110;
+    pushCommand(false, false);
   });
-  function endWheel(e) {
-    if (e && e.pointerId !== whlPid) return;
-    if (whlNotch !== 0) moveTick(14, 410, true);
-    whlPid = null; whlNotch = 0; wheelEl.classList.remove('dragging'); wheelEl.style.transform = 'rotate(0deg)';
-    state.x = 0; pushNow(false);
-  }
   wheelWrap.addEventListener('pointerup', endWheel);
   wheelWrap.addEventListener('pointercancel', endWheel);
 
-  // ---------- MODE 3: Gyro Tilt Steering ----------
-  function onOrientation(ev) {
-    const isLand = window.innerWidth > window.innerHeight;
-    const raw = isLand ? ev.beta : ev.gamma;
-    if (raw === null || raw === undefined) return;
-    if (!gyro.gotEvent) { gyro.gotEvent = true; gyro.zero = raw; }
-    gyro.raw = raw;
-    if (cfg.mode !== 'gyro' || !gyro.active) return;
-    const delta = Math.max(-45, Math.min(45, raw - gyro.zero));
-    $('gyroDeg').textContent = Math.round(delta) + '\u00B0';
-    $('horizonBar').style.transform = `rotate(${delta}deg)`;
-    state.x = Math.abs(delta) < 5 ? 0 : Math.max(-1, Math.min(1, delta / 35));
-  }
-  async function enableGyro() {
-    if (!window.DeviceOrientationEvent) { showToast('No gyro sensor detected'); return; }
-    try {
-      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-        const res = await DeviceOrientationEvent.requestPermission();
-        if (res !== 'granted') return;
-      }
-      if (!gyro.active) {
-        gyro.active = true;
-        window.addEventListener('deviceorientation', onOrientation);
-      }
-    } catch (_) {}
-  }
-  $('btnGyroZero').addEventListener('click', () => {
-    gyro.zero = gyro.raw;
-    tick(14, 580);
-    showToast('Gyro zeroed', 1200);
+  const gyro = { raw: 0, zero: 0 };
+  window.addEventListener('deviceorientation', e => {
+    if (cfg.style !== 'gyro' || currentScreen === 'menu' || currentScreen === 'online_setup') return;
+    const val = (window.innerWidth > window.innerHeight) ? (e.beta || 0) : (e.gamma || 0);
+    gyro.raw = val;
+    const delta = Math.max(-35, Math.min(35, val - gyro.zero));
+    const norm = Math.abs(delta) < 4 ? 0 : delta / 35;
+    state.x = norm;
+    $('gyroInd').style.left = (50 + norm * 42) + '%';
+    pushCommand(false, false);
   });
+  $('btnGyroZero').addEventListener('click', () => { gyro.zero = gyro.raw; tick(12); showToast('Tilt zeroed'); });
 
-  // ---------- MODE 4: Tactile Multi-Touch Pads ----------
   const pads = { f: false, b: false, l: false, r: false };
   function syncPads() {
     state.y = (pads.f ? 1 : 0) - (pads.b ? 1 : 0);
     state.x = (pads.r ? 1 : 0) - (pads.l ? 1 : 0);
-    pushNow(false);
+    pushCommand(state.x === 0 && state.y === 0, false);
   }
   function bindPad(el, key) {
-    let pid = null;
+    const off = () => { if (!pads[key]) return; pads[key] = false; el.classList.remove('active'); syncPads(); };
     el.addEventListener('pointerdown', e => {
-      e.preventDefault(); pid = e.pointerId;
-      try { el.setPointerCapture(pid); } catch (_) {}
-      pads[key] = true; el.classList.add('pressed'); tick(20, 560); syncPads();
+      e.preventDefault();
+      pads[key] = true;
+      el.classList.add('active');
+      tick(10);
+      syncPads();
     });
-    function up(e) {
-      if (e && e.pointerId !== pid) return;
-      pid = null; pads[key] = false; el.classList.remove('pressed'); syncPads();
-    }
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('pointerleave', off);
   }
   bindPad($('btnFwd'), 'f'); bindPad($('btnRev'), 'b');
   bindPad($('btnLeft'), 'l'); bindPad($('btnRight'), 'r');
 
-  function resetAll() {
-    resetThrStick(); resetStrStick();
-    levPid = null; levNotch = 0; leverThumb.classList.remove('dragging'); leverThumb.style.transform = 'translateY(0)';
-    whlPid = null; whlNotch = 0; wheelEl.classList.remove('dragging'); wheelEl.style.transform = 'rotate(0deg)';
-    Object.keys(pads).forEach(k => pads[k] = false);
-    document.querySelectorAll('.pad-btn').forEach(b => b.classList.remove('pressed'));
-    state.x = 0; state.y = 0;
+  const ptzPad = $('ptzPad'), ptzDot = $('ptzDot'), ptzVal = $('ptzVal');
+  let ptzPid = null;
+  function syncPtzUI() {
+    const px = ((state.pan - 15) / 150) * 100;
+    const py = ((165 - state.tilt) / 150) * 100;
+    ptzDot.style.left = px + '%';
+    ptzDot.style.top = py + '%';
+    ptzVal.textContent = `${Math.round(state.pan)}°/${Math.round(state.tilt)}°`;
+  }
+  function updatePtz(cx, cy) {
+    const r = ptzPad.getBoundingClientRect();
+    const nx = Math.max(0, Math.min(1, (cx - r.left) / r.width));
+    const ny = Math.max(0, Math.min(1, (cy - r.top) / r.height));
+    state.pan = Math.round(15 + nx * 150);
+    state.tilt = Math.round(165 - ny * 150);
+    syncPtzUI();
+    pushCommand(false, false);
+  }
+  ptzPad.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    ptzPid = e.pointerId;
+    try { ptzPad.setPointerCapture(ptzPid); } catch (_) {}
+    updatePtz(e.clientX, e.clientY);
+  });
+  ptzPad.addEventListener('pointermove', e => { if (e.pointerId === ptzPid) updatePtz(e.clientX, e.clientY); });
+  const endPtz = e => { if (e && e.pointerId !== ptzPid) return; ptzPid = null; pushCommand(false, false); };
+  ptzPad.addEventListener('pointerup', endPtz);
+  ptzPad.addEventListener('pointercancel', endPtz);
+  $('btnCtrCam').addEventListener('click', () => {
+    state.pan = 90; state.tilt = 90;
+    syncPtzUI();
+    tick(14);
+    pushCommand(false, true);
+  });
+  syncPtzUI();
+
+  function resetDriveInputs() {
+    pads.f = pads.b = pads.l = pads.r = false;
+    $('btnFwd').classList.remove('active');
+    $('btnRev').classList.remove('active');
+    $('btnLeft').classList.remove('active');
+    $('btnRight').classList.remove('active');
+    resetThr();
+    resetStr();
+    endWheel(null);
+    state.x = 0;
+    state.y = 0;
+    updateMotorMeters(0, 0);
   }
 
-  syncSettingsUI();
-  applyMode(cfg.mode);
-  document.body.classList.remove('launch-fpv', 'launch-wifi_lr', 'launch-online');
-  document.body.classList.add('launch-' + (cfg.appMode || 'fpv'));
-  document.querySelectorAll('.mode-card').forEach(c => c.classList.toggle('active', c.dataset.launch === (cfg.appMode || 'fpv')));
+  function syncSettingsUI() {
+    document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.style === cfg.style));
+    const s = cfg.style;
+    $('wellThr').classList.toggle('hidden', s === 'pads');
+    $('padsThr').classList.toggle('hidden', s !== 'pads');
+    $('wellStr').classList.toggle('hidden', s !== 'sticks');
+    $('wheelWrap').classList.toggle('hidden', s !== 'wheel');
+    $('gyroBox').classList.toggle('hidden', s !== 'gyro');
+    $('padsStr').classList.toggle('hidden', s !== 'pads');
 
-  if (nativeBridge && typeof nativeBridge.getLastCrashLog === 'function') {
-    const log = nativeBridge.getLastCrashLog();
-    if (log && log.trim().length > 0) {
-      $('txtCrashLog').value = log;
-      $('crashModal').classList.add('open');
+    $('ctrlLeft').classList.toggle('swapped', cfg.swap);
+    $('ctrlRight').classList.toggle('swapped', cfg.swap);
+    $('ptzFloat').classList.toggle('left-side', cfg.swap);
+
+    $('rngSpeed').value = cfg.speed;
+    $('lblSpeed').textContent = cfg.speed + '%';
+    $('rngSteer').value = cfg.steer;
+    $('lblSteer').textContent = cfg.steer + '%';
+    $('chkSwap').checked = cfg.swap;
+    $('chkHap').checked = cfg.haptic;
+    $('chkInvT').checked = cfg.invT;
+    $('chkInvS').checked = cfg.invS;
+    $('chkInvPan').checked = cfg.invPan;
+    $('chkInvTilt').checked = cfg.invTilt;
+    $('chkMir').checked = cfg.mirrored;
+    $('chkBoost').checked = cfg.lowLight;
+
+    canvas.classList.toggle('fit', cfg.fitMode);
+    $('btnFitToggle').textContent = cfg.fitMode ? 'View: Fit' : 'View: Fill';
+  }
+
+  function openDrawer() {
+    $('drawerBackdrop').classList.add('open');
+    $('drawerSettings').classList.add('open');
+  }
+  function closeDrawer() {
+    $('drawerBackdrop').classList.remove('open');
+    $('drawerSettings').classList.remove('open');
+  }
+  function openWifiModal() {
+    closeDrawer();
+    $('inpWifiSsid').value = cfg.wifiSsid || '';
+    $('inpCarId').value = cfg.carId || 'rc1-car';
+    $('inpCarPin').value = cfg.carPin || '1234';
+    $('modalWifi').classList.add('open');
+    if (nativeBridge && nativeBridge.readWifiStatus) {
+      try { nativeBridge.readWifiStatus(); } catch (_) {}
     }
   }
-  $('btnCrashDismiss').addEventListener('click', () => $('crashModal').classList.remove('open'));
-  $('btnCrashClear').addEventListener('click', () => {
-    $('crashModal').classList.remove('open');
-    if (nativeBridge && typeof nativeBridge.clearLastCrashLog === 'function') nativeBridge.clearLastCrashLog();
+  function closeModals() {
+    $('modalWifi').classList.remove('open');
+    $('modalCrash').classList.remove('open');
+  }
+
+  $('btnPickFpv').addEventListener('click', () => { tick(14); enterMode('fpv'); });
+  $('btnPickLr').addEventListener('click', () => { tick(14); enterMode('wifi_lr'); });
+  $('btnPickOnline').addEventListener('click', () => {
+    tick(14);
+    $('inpOnlineUrl').value = cfg.onlineUrl || '';
+    $('inpOnlinePin').value = cfg.onlinePin || '1234';
+    $('onlineSetupErr').textContent = '';
+    currentScreen = 'online_setup';
+    showScreen('online_setup');
   });
-  $('btnCrashCopy').addEventListener('click', async () => {
+
+  $('btnSetupBack').addEventListener('click', () => { tick(10); returnToMenu(); });
+  $('btnOnlineGo').addEventListener('click', () => {
+    let url = $('inpOnlineUrl').value.trim().replace(/\/+$/, '');
+    const pin = $('inpOnlinePin').value.trim() || '1234';
+    if (!url) {
+      $('onlineSetupErr').textContent = 'Please enter your tunnel URL';
+      return;
+    }
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    cfg.onlineUrl = url;
+    cfg.onlinePin = pin;
+    saveCfg();
+    tick(16);
+    enterMode('online');
+  });
+
+  $('btnBackMenu').addEventListener('click', () => { tick(12); returnToMenu(); });
+
+  $('btnStatusPill').addEventListener('click', () => {
+    tick(12);
+    if (currentScreen === 'fpv' && nativeBridge && nativeBridge.connect) {
+      nativeBridge.connect();
+    } else if (currentScreen === 'wifi_lr' && nativeBridge && nativeBridge.probeWifi) {
+      nativeBridge.probeWifi();
+      showToast('Probing 192.168.4.1...');
+    } else if (currentScreen === 'online') {
+      showToast(link.espOnline ? 'Car connected via MQTT' : 'Save Home Wi-Fi in Settings so ESP32 joins MQTT');
+    }
+  });
+
+  $('btnSmoke').addEventListener('click', () => {
+    state.smoke = !state.smoke;
+    $('btnSmoke').classList.toggle('on', state.smoke);
+    tick(16);
+    pushCommand(false, false);
+  });
+
+  $('btnStop').addEventListener('click', () => {
+    resetDriveInputs();
+    tick(25);
+    pushCommand(true, false);
+    showToast('Motors Stopped', 1100);
+  });
+
+  $('btnOpenSettings').addEventListener('click', () => { tick(10); openDrawer(); });
+  $('btnCloseSettings').addEventListener('click', closeDrawer);
+  $('drawerBackdrop').addEventListener('click', closeDrawer);
+
+  document.querySelectorAll('.seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      cfg.style = btn.dataset.style;
+      saveCfg();
+      resetDriveInputs();
+      syncSettingsUI();
+      tick(12);
+    });
+  });
+
+  $('btnSnap').addEventListener('click', takeSnapshot);
+  $('btnRec').addEventListener('click', toggleRecording);
+  $('btnRecIndicator').addEventListener('click', toggleRecording);
+  $('btnFitToggle').addEventListener('click', () => {
+    cfg.fitMode = !cfg.fitMode;
+    saveCfg();
+    syncSettingsUI();
+  });
+  $('btnWakeCam').addEventListener('click', () => {
+    fetch('/wake', { cache: 'no-store' }).catch(() => {});
+    showToast('Wake sent to camera');
+  });
+  $('btnEditOnline').addEventListener('click', () => {
+    closeDrawer();
+    stopAllLoops();
+    resetDriveInputs();
+    pushCommand(true, false);
+    $('inpOnlineUrl').value = cfg.onlineUrl || '';
+    $('inpOnlinePin').value = cfg.onlinePin || '1234';
+    currentScreen = 'online_setup';
+    showScreen('online_setup');
+  });
+
+  $('rngSpeed').addEventListener('input', e => { cfg.speed = +e.target.value; saveCfg(); syncSettingsUI(); });
+  $('rngSteer').addEventListener('input', e => { cfg.steer = +e.target.value; saveCfg(); syncSettingsUI(); });
+  $('chkSwap').addEventListener('change', e => { cfg.swap = e.target.checked; saveCfg(); syncSettingsUI(); });
+  $('chkHap').addEventListener('change', e => { cfg.haptic = e.target.checked; saveCfg(); });
+  $('chkInvT').addEventListener('change', e => { cfg.invT = e.target.checked; saveCfg(); });
+  $('chkInvS').addEventListener('change', e => { cfg.invS = e.target.checked; saveCfg(); });
+  $('chkInvPan').addEventListener('change', e => { cfg.invPan = e.target.checked; saveCfg(); });
+  $('chkInvTilt').addEventListener('change', e => { cfg.invTilt = e.target.checked; saveCfg(); });
+  $('chkMir').addEventListener('change', e => { cfg.mirrored = e.target.checked; saveCfg(); });
+  $('chkBoost').addEventListener('change', e => { cfg.lowLight = e.target.checked; saveCfg(); });
+
+  $('btnMenuWifi').addEventListener('click', () => { tick(10); openWifiModal(); });
+  $('btnDrawerWifi').addEventListener('click', () => { tick(10); openWifiModal(); });
+  $('btnCloseWifi').addEventListener('click', closeModals);
+  $('modalWifi').addEventListener('click', e => { if (e.target === $('modalWifi')) closeModals(); });
+
+  $('btnWifiStatus').addEventListener('click', () => {
+    $('wifiStatusBox').textContent = 'Reading ESP32 status...';
+    if (nativeBridge && nativeBridge.readWifiStatus) {
+      nativeBridge.readWifiStatus();
+    } else {
+      $('wifiStatusBox').textContent = 'Open in Android APK to read ESP32 status.';
+    }
+  });
+
+  $('btnWifiSave').addEventListener('click', () => {
+    const ssid = $('inpWifiSsid').value.trim();
+    const pass = $('inpWifiPass').value;
+    const carId = $('inpCarId').value.trim() || 'rc1-car';
+    const pin = $('inpCarPin').value.trim() || '1234';
+    if (!ssid) { showToast('Enter your 2.4 GHz Wi-Fi name'); return; }
+    cfg.wifiSsid = ssid;
+    cfg.carId = carId;
+    cfg.carPin = pin;
+    saveCfg();
+    if (nativeBridge && nativeBridge.sendWifiConfig) {
+      nativeBridge.sendWifiConfig(ssid, pass, carId, pin);
+      $('wifiStatusBox').textContent = 'Sent to ESP32 — waiting for router IP...';
+    } else {
+      showToast('Connect to ESP32 via BLE or Wi-Fi first');
+    }
+  });
+
+  if (nativeBridge && nativeBridge.getLastCrashLog) {
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText($('txtCrashLog').value);
-      } else {
-        $('txtCrashLog').select();
-        document.execCommand('copy');
+      const log = nativeBridge.getLastCrashLog();
+      if (log && log.trim()) {
+        $('crashPre').textContent = log;
+        $('btnMenuCrash').classList.remove('hidden');
       }
-      showToast('Crash log copied', 1800);
     } catch (_) {}
+  }
+  $('btnMenuCrash').addEventListener('click', () => $('modalCrash').classList.add('open'));
+  $('btnCloseCrash').addEventListener('click', closeModals);
+  $('btnCrashClear').addEventListener('click', () => {
+    if (nativeBridge && nativeBridge.clearLastCrashLog) nativeBridge.clearLastCrashLog();
+    $('btnMenuCrash').classList.add('hidden');
+    closeModals();
   });
+  $('btnCrashCopy').addEventListener('click', () => {
+    if (navigator.clipboard) navigator.clipboard.writeText($('crashPre').textContent || '').catch(() => {});
+    showToast('Crash log copied');
+  });
+
+  syncSettingsUI();
+  showScreen('menu');
+  if (nativeBridge && nativeBridge.setAppMode) {
+    try { nativeBridge.setAppMode('menu'); } catch (_) {}
+  }
 })();
 </script>
 </body>
