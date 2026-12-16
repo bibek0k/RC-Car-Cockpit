@@ -3,26 +3,31 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-<meta name="theme-color" content="#06070a" />
+<meta name="theme-color" content="#0b0d11" />
 <title>RC-1 Cockpit</title>
 <style>
   :root {
-    --bg: #06070a;
-    --glass: rgba(14, 17, 24, 0.62);
-    --border: rgba(255, 255, 255, 0.10);
-    --border-hi: rgba(255, 255, 255, 0.22);
-    --text: #f4f6fb;
-    --muted: #8b94a8;
+    --bg: #0b0d11;
+    --chassis: #13161c;
+    --chassis-2: #181c24;
+    --surface: #1b2029;
+    --surface-hi: #232935;
+    --well: #0d0f14;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-hi: rgba(255, 255, 255, 0.16);
+    --text: #eef1f6;
+    --muted: #848e9f;
     --amber: #f59e0b;
-    --amber-glow: rgba(245, 158, 11, 0.28);
+    --amber-dim: rgba(245, 158, 11, 0.20);
     --emerald: #10b981;
-    --emerald-glow: rgba(16, 185, 129, 0.26);
+    --emerald-dim: rgba(16, 185, 129, 0.18);
     --blue: #38bdf8;
-    --blue-glow: rgba(56, 189, 248, 0.26);
+    --blue-dim: rgba(56, 189, 248, 0.18);
     --purple: #a855f7;
-    --purple-glow: rgba(168, 85, 247, 0.34);
-    --red: #ef4444;
-    --red-glow: rgba(239, 68, 68, 0.38);
+    --purple-dim: rgba(168, 85, 247, 0.24);
+    --red: #dc2626;
+    --red-hi: #ef4444;
+    --hud-alpha: 0.82;
     --safe-t: env(safe-area-inset-top, 0px);
     --safe-r: env(safe-area-inset-right, 0px);
     --safe-b: env(safe-area-inset-bottom, 0px);
@@ -57,7 +62,7 @@
 
   .hidden { display: none !important; }
 
-  /* ==================== SCREEN 1: MAIN MENU ==================== */
+  /* ==================== SCREEN 1: MATTE 3-BUTTON MAIN MENU ==================== */
   #screenMenu {
     position: fixed;
     inset: 0;
@@ -66,10 +71,8 @@
     justify-content: space-between;
     padding: max(16px, var(--safe-t)) max(26px, var(--safe-r)) max(18px, var(--safe-b)) max(26px, var(--safe-l));
     background:
-      radial-gradient(60% 70% at 18% 15%, rgba(245, 158, 11, 0.11), transparent 65%),
-      radial-gradient(55% 65% at 85% 20%, rgba(56, 189, 248, 0.11), transparent 65%),
-      radial-gradient(50% 60% at 50% 95%, rgba(16, 185, 129, 0.08), transparent 65%),
-      var(--bg);
+      radial-gradient(65% 60% at 50% 0%, rgba(255, 255, 255, 0.035), transparent 70%),
+      linear-gradient(180deg, #0f1217 0%, #090b0f 100%);
     z-index: 30;
   }
 
@@ -83,18 +86,18 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
-    letter-spacing: 0.18em;
+    letter-spacing: 0.2em;
     color: var(--text);
   }
 
   .brand-dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--amber);
-    box-shadow: 0 0 14px var(--amber);
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.65);
   }
 
   .menu-actions {
@@ -106,20 +109,21 @@
   .icon-btn {
     width: 40px;
     height: 40px;
-    border-radius: 50%;
+    border-radius: 12px;
     border: 1px solid var(--border);
-    background: rgba(255, 255, 255, 0.06);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: linear-gradient(180deg, #1d222c 0%, #151820 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 4px 12px rgba(0, 0, 0, 0.42);
     display: grid;
     place-items: center;
     cursor: pointer;
-    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
   }
 
   .icon-btn:active {
-    transform: scale(0.92);
-    background: rgba(255, 255, 255, 0.14);
+    transform: scale(0.93);
+    background: #13161d;
     border-color: var(--border-hi);
   }
 
@@ -134,8 +138,8 @@
   }
 
   .icon-btn.danger-dot {
-    border-color: rgba(239, 68, 68, 0.45);
-    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.48);
+    background: linear-gradient(180deg, #2a1719 0%, #1c1012 100%);
   }
 
   .menu-grid {
@@ -151,73 +155,61 @@
 
   .mode-btn {
     position: relative;
-    height: clamp(150px, 50vh, 218px);
+    height: clamp(152px, 50vh, 214px);
     width: 100%;
-    border-radius: 26px;
+    border-radius: 22px;
     border: 1px solid var(--border);
-    background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015));
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    background: linear-gradient(180deg, #1a1e27 0%, #12151b 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.65),
+      0 18px 36px rgba(0, 0, 0, 0.55);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    gap: 13px;
     padding: 16px 12px;
     cursor: pointer;
     overflow: hidden;
-    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.09);
-    transition: transform 0.16s cubic-bezier(.2,.8,.2,1), border-color 0.2s ease;
+    transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   }
 
-  .mode-btn::before {
+  .mode-btn::after {
     content: "";
     position: absolute;
-    inset: -30% 10% auto 10%;
-    height: 55%;
-    border-radius: 50%;
-    filter: blur(28px);
-    opacity: 0.42;
-    pointer-events: none;
+    top: 0;
+    left: 24%;
+    right: 24%;
+    height: 2px;
+    border-radius: 0 0 4px 4px;
+    opacity: 0.78;
   }
 
-  .mode-btn.fpv::before { background: var(--amber); }
-  .mode-btn.lr::before { background: var(--emerald); }
-  .mode-btn.online::before { background: var(--blue); }
+  .mode-btn.fpv::after { background: var(--amber); }
+  .mode-btn.lr::after { background: var(--emerald); }
+  .mode-btn.online::after { background: var(--blue); }
 
   .mode-btn:active {
-    transform: scale(0.95);
+    transform: translateY(2px) scale(0.97);
     border-color: var(--border-hi);
+    box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.65);
   }
 
   .mode-icon {
-    position: relative;
-    width: clamp(50px, 14vh, 62px);
-    height: clamp(50px, 14vh, 62px);
-    border-radius: 18px;
+    width: clamp(54px, 15vh, 64px);
+    height: clamp(54px, 15vh, 64px);
+    border-radius: 16px;
     display: grid;
     place-items: center;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.05);
+    background: #0f1218;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.68);
   }
 
-  .mode-btn.fpv .mode-icon {
-    color: var(--amber);
-    box-shadow: 0 8px 24px var(--amber-glow);
-    border-color: rgba(245, 158, 11, 0.34);
-  }
-
-  .mode-btn.lr .mode-icon {
-    color: var(--emerald);
-    box-shadow: 0 8px 24px var(--emerald-glow);
-    border-color: rgba(16, 185, 129, 0.34);
-  }
-
-  .mode-btn.online .mode-icon {
-    color: var(--blue);
-    box-shadow: 0 8px 24px var(--blue-glow);
-    border-color: rgba(56, 189, 248, 0.34);
-  }
+  .mode-btn.fpv .mode-icon { color: var(--amber); border-color: rgba(245, 158, 11, 0.28); }
+  .mode-btn.lr .mode-icon { color: var(--emerald); border-color: rgba(16, 185, 129, 0.28); }
+  .mode-btn.online .mode-icon { color: var(--blue); border-color: rgba(56, 189, 248, 0.28); }
 
   .mode-icon svg {
     width: 28px;
@@ -230,28 +222,26 @@
   }
 
   .mode-title {
-    position: relative;
-    font-size: clamp(14px, 2vw, 18px);
+    font-size: clamp(14px, 2vw, 17px);
     font-weight: 650;
-    letter-spacing: -0.01em;
+    letter-spacing: 0.01em;
     color: var(--text);
   }
 
   .mode-sub {
-    position: relative;
     font-size: 10px;
     font-weight: 600;
-    letter-spacing: 0.09em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--muted);
-    margin-top: -6px;
+    margin-top: -7px;
   }
 
   .menu-foot {
     text-align: center;
     font-size: 10px;
-    letter-spacing: 0.14em;
-    color: rgba(139, 148, 168, 0.55);
+    letter-spacing: 0.16em;
+    color: rgba(132, 142, 159, 0.55);
     text-transform: uppercase;
   }
 
@@ -263,9 +253,7 @@
     align-items: center;
     justify-content: center;
     padding: 20px;
-    background:
-      radial-gradient(50% 60% at 50% 20%, rgba(56, 189, 248, 0.14), transparent 70%),
-      var(--bg);
+    background: linear-gradient(180deg, #0f1217 0%, #090b0f 100%);
     z-index: 25;
   }
 
@@ -277,13 +265,11 @@
 
   .setup-card {
     width: min(440px, 92vw);
-    border-radius: 24px;
-    border: 1px solid var(--border);
-    background: linear-gradient(160deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.02));
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    border-radius: 20px;
     padding: 22px 24px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    background: linear-gradient(180deg, #1a1e27 0%, #12151b 100%);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 56px rgba(0, 0, 0, 0.62);
   }
 
   .setup-head {
@@ -296,11 +282,11 @@
   .setup-badge {
     width: 38px;
     height: 38px;
-    border-radius: 12px;
+    border-radius: 11px;
     display: grid;
     place-items: center;
-    background: rgba(56, 189, 248, 0.14);
-    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: #0f131a;
+    border: 1px solid rgba(56, 189, 248, 0.32);
     color: var(--blue);
   }
 
@@ -314,21 +300,21 @@
     stroke-linejoin: round;
   }
 
-  .setup-head h2 { margin: 0; font-size: 17px; font-weight: 650; }
+  .setup-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
   .setup-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
 
   .field-row {
     display: grid;
-    grid-template-columns: 1fr 110px;
+    grid-template-columns: 1fr 108px;
     gap: 10px;
     margin-bottom: 14px;
   }
 
   .field label {
     display: block;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--muted);
     margin-bottom: 6px;
@@ -337,35 +323,35 @@
   .field input {
     width: 100%;
     height: 42px;
-    border-radius: 12px;
+    border-radius: 10px;
     border: 1px solid var(--border);
-    background: rgba(0, 0, 0, 0.42);
-    padding: 0 13px;
+    background: #0c0e13;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+    padding: 0 12px;
     font-size: 13px;
     color: var(--text);
     user-select: text;
     -webkit-user-select: text;
-    transition: border-color 0.15s ease;
   }
 
   .field input:focus { border-color: var(--blue); }
 
   .primary-btn {
     width: 100%;
-    height: 44px;
-    border-radius: 13px;
-    border: none;
-    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    height: 43px;
+    border-radius: 11px;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
     color: #fff;
-    font-size: 14px;
-    font-weight: 650;
-    letter-spacing: 0.02em;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     cursor: pointer;
-    box-shadow: 0 10px 26px rgba(14, 165, 233, 0.34);
-    transition: transform 0.14s ease, filter 0.14s ease;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 20px rgba(0, 0, 0, 0.4);
   }
 
-  .primary-btn:active { transform: scale(0.98); filter: brightness(1.08); }
+  .primary-btn:active { transform: scale(0.98); filter: brightness(0.94); }
 
   .setup-err {
     margin-top: 8px;
@@ -375,22 +361,66 @@
     text-align: center;
   }
 
-  /* ==================== SCREEN 3: COCKPIT ==================== */
+  /* ==================== SCREEN 3: MATTE DRIVING COCKPIT ==================== */
   #screenCockpit {
     position: fixed;
     inset: 0;
     overflow: hidden;
-    background: var(--bg);
+    background: #0c0e13;
     z-index: 10;
   }
 
+  /* Matte chassis background for DECK, MINI, and NO-CAM modes */
+  #screenCockpit.layout-deck,
+  #screenCockpit.layout-mini,
+  #screenCockpit.mode-nocam {
+    background:
+      radial-gradient(80% 70% at 50% 0%, rgba(255, 255, 255, 0.03), transparent 70%),
+      linear-gradient(180deg, #14171e 0%, #0d1015 100%);
+  }
+
+  /* -------- LIVE VIDEO LAYER (3 VIEWING SYSTEMS: FPV, DECK, MINI) -------- */
   #videoLayer {
     position: absolute;
     inset: 0;
-    background: #050608;
+    background: #06070a;
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
+    transition: all 0.22s cubic-bezier(.2,.8,.2,1);
+    z-index: 2;
+  }
+
+  /* DECK VIEW: Centered matte-bezel transmitter monitor */
+  #screenCockpit.layout-deck #videoLayer {
+    top: calc(max(12px, var(--safe-t)) + 48px);
+    bottom: calc(max(14px, var(--safe-b)) + 64px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(48vw, 440px);
+    border-radius: 16px;
+    border: 2px solid #242934;
+    background: #08090d;
+    box-shadow:
+      inset 0 0 0 1px rgba(0, 0, 0, 0.8),
+      0 14px 34px rgba(0, 0, 0, 0.65);
+  }
+
+  /* MINI VIEW: Compact top-center PiP monitor so big controllers stay unobstructed */
+  #screenCockpit.layout-mini #videoLayer {
+    top: calc(max(10px, var(--safe-t)) + 46px);
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: clamp(190px, 31vw, 280px);
+    height: clamp(114px, 34vh, 172px);
+    border-radius: 14px;
+    border: 2px solid #262c38;
+    background: #08090d;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
   }
 
   #videoCanvas {
@@ -400,7 +430,11 @@
     object-fit: cover;
   }
 
-  #videoCanvas.fit { object-fit: contain; }
+  #videoCanvas.fit,
+  #screenCockpit.layout-deck #videoCanvas,
+  #screenCockpit.layout-mini #videoCanvas {
+    object-fit: contain;
+  }
 
   #videoPlaceholder {
     position: absolute;
@@ -409,82 +443,105 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
     pointer-events: none;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+    text-align: center;
+    padding: 8px;
   }
 
   .pulse-ring {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
-    border: 1.5px solid rgba(255, 255, 255, 0.18);
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
     display: grid;
     place-items: center;
     animation: pulse 1.9s ease-in-out infinite;
   }
 
   .pulse-ring svg {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     stroke: var(--muted);
     fill: none;
     stroke-width: 1.8;
   }
 
   @keyframes pulse {
-    0%, 100% { transform: scale(1); opacity: 0.55; }
-    50% { transform: scale(1.12); opacity: 1; }
+    0%, 100% { transform: scale(1); opacity: 0.5; }
+    50% { transform: scale(1.1); opacity: 1; }
   }
 
-  /* Long-Range Telemetry Backdrop (No Camera) */
+  /* Matte Deck Frame Accent (visible in DECK / MINI / NO-CAM) */
+  #matteDeckFrame {
+    position: absolute;
+    top: calc(max(10px, var(--safe-t)) + 44px);
+    left: max(12px, var(--safe-l));
+    right: max(12px, var(--safe-r));
+    bottom: max(10px, var(--safe-b));
+    border-radius: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: linear-gradient(180deg, #161a22 0%, #101319 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      inset 0 -2px 12px rgba(0, 0, 0, 0.7);
+    pointer-events: none;
+    z-index: 1;
+    display: none;
+  }
+
+  #screenCockpit.layout-deck #matteDeckFrame,
+  #screenCockpit.layout-mini #matteDeckFrame,
+  #screenCockpit.mode-nocam #matteDeckFrame {
+    display: block;
+  }
+
+  /* Long-Range Non-Camera Matte Telemetry Center Hub */
   #lrBackdrop {
     position: absolute;
     inset: 0;
-    background:
-      radial-gradient(55% 65% at 50% 45%, rgba(16, 185, 129, 0.10), transparent 70%),
-      linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-      #06080b;
-    background-size: 100% 100%, 38px 38px, 38px 38px, 100% 100%;
     display: flex;
     align-items: center;
     justify-content: center;
     pointer-events: none;
+    z-index: 3;
+    padding-bottom: 34px;
   }
 
   .lr-hub {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 14px;
-    padding: 20px 28px;
-    border-radius: 22px;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    background: rgba(10, 14, 19, 0.58);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    gap: 12px;
+    padding: 16px 26px;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background: #101319;
+    box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.72), 0 1px 0 rgba(255, 255, 255, 0.05);
   }
 
   .lr-tag {
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 10px;
+    font-weight: 700;
     letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--emerald);
   }
 
-  .lr-meters { display: flex; gap: 24px; align-items: flex-end; }
+  .lr-meters { display: flex; gap: 26px; align-items: flex-end; }
   .lr-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
   .lr-bar {
-    width: 12px;
-    height: 70px;
+    width: 14px;
+    height: 76px;
     border-radius: 99px;
-    background: rgba(255, 255, 255, 0.08);
+    background: #080a0e;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8);
     position: relative;
     overflow: hidden;
   }
@@ -500,40 +557,46 @@
     transition: height 0.08s linear, bottom 0.08s linear;
   }
 
-  .lr-val { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .lr-lbl { font-size: 10px; color: var(--muted); letter-spacing: 0.1em; }
+  .lr-val { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .lr-lbl { font-size: 9px; color: var(--muted); letter-spacing: 0.12em; }
 
   .hud-vignette {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.52) 0%, transparent 22%, transparent 74%, rgba(0, 0, 0, 0.62) 100%);
+    z-index: 4;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, transparent 18%, transparent 78%, rgba(0, 0, 0, 0.52) 100%);
   }
 
-  /* Clean Top Floating Bar (Impossible to Overlap) */
+  #screenCockpit.layout-deck .hud-vignette,
+  #screenCockpit.layout-mini .hud-vignette,
+  #screenCockpit.mode-nocam .hud-vignette {
+    display: none;
+  }
+
+  /* -------- CLEAN TOP BAR (Zero Overlap) -------- */
   .hud-top {
     position: absolute;
-    top: max(12px, var(--safe-t));
+    top: max(10px, var(--safe-t));
     left: max(14px, var(--safe-l));
     right: max(14px, var(--safe-r));
     display: flex;
     align-items: center;
     justify-content: space-between;
-    z-index: 15;
+    z-index: 16;
     pointer-events: none;
   }
 
   .hud-top > * { pointer-events: auto; }
-  .hud-left, .hud-right { display: flex; align-items: center; gap: 10px; }
+  .hud-left, .hud-right { display: flex; align-items: center; gap: 8px; }
 
   .status-pill {
     height: 38px;
-    padding: 0 14px;
-    border-radius: 999px;
+    padding: 0 13px;
+    border-radius: 12px;
     border: 1px solid var(--border);
-    background: var(--glass);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: linear-gradient(180deg, rgba(28, 32, 41, 0.92) 0%, rgba(18, 21, 28, 0.92) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.42);
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -542,26 +605,25 @@
     letter-spacing: 0.02em;
     white-space: nowrap;
     cursor: pointer;
-    transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
   }
 
   .status-pill:active { transform: scale(0.96); }
-  .status-pill.live { border-color: rgba(16, 185, 129, 0.44); background: rgba(16, 185, 129, 0.16); }
-  .status-pill.busy { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.14); }
+  .status-pill.live { border-color: rgba(16, 185, 129, 0.42); }
+  .status-pill.busy { border-color: rgba(245, 158, 11, 0.42); }
 
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; flex-shrink: 0; }
-  .dot.green { background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
-  .dot.amber { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
-  .dot.blue { background: var(--blue); box-shadow: 0 0 10px var(--blue); }
-  .dot.red { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #5a6475; flex-shrink: 0; }
+  .dot.green { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+  .dot.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .dot.blue { background: var(--blue); box-shadow: 0 0 8px var(--blue); }
+  .dot.red { background: var(--red-hi); box-shadow: 0 0 8px var(--red-hi); }
 
-  .pill-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.16); }
+  .pill-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.14); }
 
   .rec-chip {
-    height: 30px;
+    height: 34px;
     padding: 0 10px;
-    border-radius: 999px;
-    background: rgba(239, 68, 68, 0.24);
+    border-radius: 10px;
+    background: #2b1416;
     border: 1px solid rgba(239, 68, 68, 0.55);
     display: inline-flex;
     align-items: center;
@@ -573,85 +635,152 @@
     cursor: pointer;
   }
 
-  /* Compact Floating PTZ Gimbal */
+  /* Compact 1-tap View Layout Switcher (FPV -> DECK -> MINI in camera modes) */
+  .view-chip {
+    height: 38px;
+    padding: 0 11px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(28, 32, 41, 0.92) 0%, rgba(18, 21, 28, 0.92) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.42);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .view-chip:active { transform: scale(0.95); }
+  .view-chip svg { width: 15px; height: 15px; stroke: var(--amber); fill: none; stroke-width: 2; }
+
+  /* -------- SELF-CENTERING 4-WAY PAN/TILT JOYSTICK -------- */
   #ptzFloat {
     position: absolute;
-    top: calc(max(12px, var(--safe-t)) + 48px);
-    right: max(16px, var(--safe-r));
+    top: calc(max(8px, var(--safe-t)) + 48px);
+    right: max(18px, var(--safe-r));
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    z-index: 14;
+    gap: 3px;
+    z-index: 15;
+    opacity: var(--hud-alpha);
   }
 
-  #ptzFloat.left-side { right: auto; left: max(16px, var(--safe-l)); }
+  #screenCockpit.layout-deck #ptzFloat,
+  #screenCockpit.layout-mini #ptzFloat,
+  #screenCockpit.mode-nocam #ptzFloat {
+    opacity: 1;
+  }
+
+  #ptzFloat.left-side { right: auto; left: max(18px, var(--safe-l)); }
 
   .ptz-head {
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 6px;
     padding: 0 2px;
     font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    color: rgba(244, 246, 251, 0.78);
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: rgba(238, 241, 246, 0.82);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
   }
 
   .ptz-ctr {
-    border: none;
-    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--border);
+    background: #1b2029;
     color: var(--text);
     font-size: 9px;
     font-weight: 700;
-    letter-spacing: 0.06em;
-    padding: 2px 6px;
-    border-radius: 99px;
+    letter-spacing: 0.07em;
+    padding: 2px 7px;
+    border-radius: 6px;
     cursor: pointer;
   }
 
-  .ptz-ctr:active { background: rgba(255, 255, 255, 0.28); }
+  .ptz-ctr:active { background: #2a3140; border-color: var(--amber); }
 
-  .ptz-pad {
+  .ptz-well {
     position: relative;
-    width: clamp(72px, 21vh, 92px);
-    height: clamp(72px, 21vh, 92px);
-    border-radius: 18px;
-    border: 1px solid var(--border);
-    background: var(--glass);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    overflow: hidden;
+    width: clamp(78px, 22vh, 98px);
+    height: clamp(78px, 22vh, 98px);
+    border-radius: 50%;
+    border: 1.5px solid #29303d;
+    background: radial-gradient(circle at center, #0c0e13 0%, #151922 72%, #1d222d 100%);
+    box-shadow:
+      inset 0 4px 12px rgba(0, 0, 0, 0.85),
+      0 6px 18px rgba(0, 0, 0, 0.52);
+    display: grid;
+    place-items: center;
     touch-action: none;
   }
 
-  .ptz-pad::before, .ptz-pad::after {
-    content: "";
+  #screenCockpit.mode-nocam .ptz-well {
+    width: clamp(82px, 23vh, 104px);
+    height: clamp(82px, 23vh, 104px);
+  }
+
+  .ptz-cross-h, .ptz-cross-v {
     position: absolute;
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.10);
     pointer-events: none;
   }
 
-  .ptz-pad::before { top: 50%; left: 10px; right: 10px; height: 1px; }
-  .ptz-pad::after { left: 50%; top: 10px; bottom: 10px; width: 1px; }
+  .ptz-cross-h { width: 64%; height: 1px; }
+  .ptz-cross-v { height: 64%; width: 1px; }
 
-  .ptz-dot {
+  .ptz-arr {
     position: absolute;
-    width: 15px;
-    height: 15px;
+    font-size: 8px;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.36);
+    pointer-events: none;
+  }
+
+  .ptz-arr.u { top: 6px; }
+  .ptz-arr.d { bottom: 6px; }
+  .ptz-arr.l { left: 7px; }
+  .ptz-arr.r { right: 7px; }
+
+  .ptz-knob {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background:
+      repeating-radial-gradient(circle at center,
+        rgba(255, 255, 255, 0.05) 0 2px,
+        rgba(0, 0, 0, 0.22) 2px 4px),
+      radial-gradient(circle at 38% 32%, #3a4150 0%, #1c2029 68%, #11141a 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 5px 12px rgba(0, 0, 0, 0.72), inset 0 1px 1px rgba(255, 255, 255, 0.16);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .ptz-knob::after {
+    content: "";
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: var(--amber);
-    border: 2px solid #fff;
-    box-shadow: 0 0 12px var(--amber);
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
+    opacity: 0.72;
   }
 
-  /* Floating Drive Controls */
+  .ptz-knob.active {
+    border-color: var(--amber);
+    box-shadow: 0 0 14px var(--amber-dim), 0 5px 12px rgba(0, 0, 0, 0.72);
+  }
+
+  .ptz-knob.active::after { opacity: 1; box-shadow: 0 0 8px var(--amber); }
+
+  /* -------- MATTE TACTILE DRIVE CONTROLLERS -------- */
   .ctrl-left, .ctrl-right {
     position: absolute;
     bottom: max(16px, var(--safe-b));
@@ -659,41 +788,70 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    opacity: var(--hud-alpha);
+    transition: opacity 0.15s ease;
   }
 
-  .ctrl-left { left: max(20px, var(--safe-l)); }
-  .ctrl-right { right: max(20px, var(--safe-r)); }
-  .ctrl-left.swapped { left: auto; right: max(20px, var(--safe-r)); }
-  .ctrl-right.swapped { right: auto; left: max(20px, var(--safe-l)); }
+  #screenCockpit.layout-deck .ctrl-left,
+  #screenCockpit.layout-deck .ctrl-right,
+  #screenCockpit.layout-mini .ctrl-left,
+  #screenCockpit.layout-mini .ctrl-right,
+  #screenCockpit.mode-nocam .ctrl-left,
+  #screenCockpit.mode-nocam .ctrl-right {
+    opacity: 1;
+  }
 
+  .ctrl-left { left: max(22px, var(--safe-l)); }
+  .ctrl-right { right: max(22px, var(--safe-r)); }
+  .ctrl-left.swapped { left: auto; right: max(22px, var(--safe-r)); }
+  .ctrl-right.swapped { right: auto; left: max(22px, var(--safe-l)); }
+
+  /* Matte Recessed Gimbal Well (Standard in FPV / DECK) */
   .stick-well {
     position: relative;
-    width: clamp(122px, 34vh, 164px);
-    height: clamp(122px, 34vh, 164px);
+    width: clamp(128px, 36vh, 166px);
+    height: clamp(128px, 36vh, 166px);
     border-radius: 50%;
-    border: 1.5px solid rgba(255, 255, 255, 0.16);
-    background: radial-gradient(circle at center, rgba(12, 15, 22, 0.30), rgba(12, 15, 22, 0.62));
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 0 24px rgba(255, 255, 255, 0.03);
+    border: 2px solid #262c38;
+    background: radial-gradient(circle at center, #0a0c10 0%, #12151d 68%, #1a1f29 100%);
+    box-shadow:
+      inset 0 6px 18px rgba(0, 0, 0, 0.88),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+      0 10px 26px rgba(0, 0, 0, 0.55);
     display: grid;
     place-items: center;
     touch-action: none;
   }
 
+  /* Bigger controllers in MINI view */
+  #screenCockpit.layout-mini .stick-well {
+    width: clamp(148px, 42vh, 190px);
+    height: clamp(148px, 42vh, 190px);
+  }
+
+  /* EVEN BIGGER controllers in Non-Camera (Long Range) mode */
+  #screenCockpit.mode-nocam .stick-well {
+    width: clamp(160px, 46vh, 218px);
+    height: clamp(160px, 46vh, 218px);
+  }
+
   .stick-track-v {
     position: absolute;
-    width: 2px;
-    height: 58%;
-    background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.22), transparent);
+    width: 6px;
+    height: 60%;
+    border-radius: 99px;
+    background: #07080b;
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.05);
     pointer-events: none;
   }
 
   .stick-track-h {
     position: absolute;
-    height: 2px;
-    width: 58%;
-    background: linear-gradient(to right, transparent, rgba(255, 255, 255, 0.22), transparent);
+    height: 6px;
+    width: 60%;
+    border-radius: 99px;
+    background: #07080b;
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.05);
     pointer-events: none;
   }
 
@@ -702,62 +860,77 @@
     font-size: 9px;
     font-weight: 700;
     letter-spacing: 0.14em;
-    color: rgba(255, 255, 255, 0.44);
+    color: rgba(255, 255, 255, 0.36);
     pointer-events: none;
   }
 
-  .hint-top { top: 11px; }
-  .hint-bot { bottom: 11px; }
-  .hint-left { left: 12px; }
-  .hint-right { right: 12px; }
+  .hint-top { top: 12px; }
+  .hint-bot { bottom: 12px; }
+  .hint-left { left: 13px; }
+  .hint-right { right: 13px; }
 
+  /* Concentric-Ring Rubberized Matte Thumbstick Cap */
   .stick-cap {
-    width: 52px;
-    height: 52px;
+    width: 56px;
+    height: 56px;
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.38), rgba(30, 36, 48, 0.92));
-    border: 1.5px solid rgba(255, 255, 255, 0.34);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+    background:
+      repeating-radial-gradient(circle at center,
+        rgba(255, 255, 255, 0.045) 0 2.5px,
+        rgba(0, 0, 0, 0.25) 2.5px 5px),
+      radial-gradient(circle at 38% 32%, #3a4252 0%, #1d222b 65%, #11141b 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 8px 18px rgba(0, 0, 0, 0.75),
+      inset 0 1px 1px rgba(255, 255, 255, 0.16);
     display: grid;
     place-items: center;
     pointer-events: none;
     transition: box-shadow 0.12s ease, border-color 0.12s ease;
   }
 
+  #screenCockpit.layout-mini .stick-cap { width: 64px; height: 64px; }
+  #screenCockpit.mode-nocam .stick-cap { width: 72px; height: 72px; }
+
   .stick-cap::after {
     content: "";
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.72);
+    background: #6c7689;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7);
   }
 
   .stick-cap.active {
     border-color: var(--amber);
-    box-shadow: 0 0 22px var(--amber-glow), 0 8px 20px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 0 18px var(--amber-dim), 0 8px 18px rgba(0, 0, 0, 0.75);
   }
 
-  .stick-cap.active::after { background: var(--amber); }
+  .stick-cap.active::after { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 
-  /* Wheel Control */
+  /* Matte Steering Wheel */
   .wheel-wrap {
-    width: clamp(130px, 36vh, 168px);
-    height: clamp(130px, 36vh, 168px);
+    width: clamp(134px, 38vh, 170px);
+    height: clamp(134px, 38vh, 170px);
     display: grid;
     place-items: center;
     touch-action: none;
   }
+
+  #screenCockpit.layout-mini .wheel-wrap { width: clamp(152px, 43vh, 192px); height: clamp(152px, 43vh, 192px); }
+  #screenCockpit.mode-nocam .wheel-wrap { width: clamp(164px, 46vh, 220px); height: clamp(164px, 46vh, 220px); }
 
   .wheel-ring {
     position: relative;
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    border: 13px solid rgba(24, 29, 40, 0.85);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 0 0 1.5px rgba(255, 255, 255, 0.20), 0 0 0 1.5px rgba(255, 255, 255, 0.16);
-    background: rgba(12, 15, 22, 0.26);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    border: 15px solid #1d222c;
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.65),
+      inset 0 0 0 1.5px rgba(255, 255, 255, 0.14),
+      0 0 0 1.5px rgba(255, 255, 255, 0.12);
+    background: rgba(12, 15, 21, 0.45);
     display: grid;
     place-items: center;
   }
@@ -765,20 +938,19 @@
   .wheel-ring::before {
     content: "";
     position: absolute;
-    top: -13px;
-    width: 15px;
-    height: 13px;
-    border-radius: 4px;
+    top: -15px;
+    width: 16px;
+    height: 15px;
+    border-radius: 3px;
     background: var(--amber);
-    box-shadow: 0 0 12px var(--amber);
   }
 
   .wheel-hub {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     border: 1px solid var(--border-hi);
-    background: rgba(18, 22, 32, 0.9);
+    background: linear-gradient(180deg, #252b37 0%, #151921 100%);
     display: grid;
     place-items: center;
     font-size: 10px;
@@ -789,20 +961,19 @@
 
   /* Gyro Widget */
   .gyro-box {
-    width: 144px;
-    padding: 13px;
-    border-radius: 20px;
+    width: 152px;
+    padding: 14px;
+    border-radius: 16px;
     border: 1px solid var(--border);
-    background: var(--glass);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: linear-gradient(180deg, #1b2029 0%, #13161d 100%);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 10px;
   }
 
-  .gyro-track { width: 100%; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); position: relative; }
+  .gyro-track { width: 100%; height: 8px; border-radius: 99px; background: #0a0c10; position: relative; box-shadow: inset 0 1px 3px #000; }
 
   .gyro-ind {
     position: absolute;
@@ -813,108 +984,117 @@
     border-radius: 50%;
     background: var(--amber);
     transform: translate(-50%, -50%);
-    box-shadow: 0 0 10px var(--amber);
   }
 
   .gyro-btn {
     border: 1px solid var(--border-hi);
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 99px;
-    padding: 5px 12px;
+    background: #222834;
+    border-radius: 8px;
+    padding: 6px 14px;
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
   }
 
-  /* Pad Buttons */
-  .pad-col { display: flex; flex-direction: column; gap: 10px; }
-  .pad-row { display: flex; gap: 10px; }
+  /* Matte Tactical Pad Buttons */
+  .pad-col { display: flex; flex-direction: column; gap: 12px; }
+  .pad-row { display: flex; gap: 12px; }
 
   .pad-btn {
-    width: 64px;
-    height: 64px;
-    border-radius: 18px;
-    border: 1px solid var(--border-hi);
-    background: var(--glass);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    width: 68px;
+    height: 68px;
+    border-radius: 16px;
+    border: 1px solid #2b3240;
+    background: linear-gradient(180deg, #222732 0%, #151921 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 6px 16px rgba(0, 0, 0, 0.55);
     display: grid;
     place-items: center;
     font-size: 13px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     touch-action: none;
   }
 
+  #screenCockpit.layout-mini .pad-btn { width: 78px; height: 78px; font-size: 14px; }
+  #screenCockpit.mode-nocam .pad-btn { width: 90px; height: 90px; font-size: 15px; border-radius: 20px; }
+
   .pad-btn.active {
-    background: rgba(245, 158, 11, 0.28);
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
     border-color: var(--amber);
-    box-shadow: 0 0 18px var(--amber-glow);
+    color: #fff;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
   }
 
-  /* Bottom Center Minimal Dock (SMOKE + STOP only) */
+  /* -------- BOTTOM CENTER MATTE DOCK (SMOKE + STOP) -------- */
   .bottom-dock {
     position: absolute;
     left: 50%;
-    bottom: max(16px, var(--safe-b));
+    bottom: max(14px, var(--safe-b));
     transform: translateX(-50%);
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 5px;
-    border-radius: 999px;
+    border-radius: 15px;
     border: 1px solid var(--border);
-    background: var(--glass);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: linear-gradient(180deg, rgba(25, 29, 38, 0.92) 0%, rgba(15, 18, 24, 0.94) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 26px rgba(0, 0, 0, 0.55);
     z-index: 15;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   }
 
   .dock-btn {
     height: 38px;
+    min-width: 96px;
     padding: 0 16px;
-    border-radius: 999px;
-    border: 1px solid transparent;
-    background: rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    border: 1px solid #2b3240;
+    background: linear-gradient(180deg, #212632 0%, #151921 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 7px;
     font-size: 12px;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.09em;
     cursor: pointer;
-    transition: transform 0.12s ease, background 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    transition: transform 0.11s ease, background 0.14s ease, border-color 0.14s ease;
+  }
+
+  #screenCockpit.mode-nocam .dock-btn {
+    height: 46px;
+    min-width: 118px;
+    font-size: 13px;
+    border-radius: 12px;
   }
 
   .dock-btn:active { transform: scale(0.95); }
   .dock-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   .dock-btn.smoke.on {
-    background: rgba(168, 85, 247, 0.28);
-    border-color: rgba(168, 85, 247, 0.65);
-    color: #f3e8ff;
-    box-shadow: 0 0 18px var(--purple-glow);
+    background: linear-gradient(180deg, #6d28d9 0%, #5b21b6 100%);
+    border-color: rgba(192, 132, 252, 0.65);
+    color: #f5f3ff;
   }
 
   .dock-btn.stop {
-    background: rgba(239, 68, 68, 0.22);
-    border-color: rgba(239, 68, 68, 0.55);
-    color: #fecaca;
+    background: linear-gradient(180deg, #b91c1c 0%, #991b1b 100%);
+    border-color: rgba(248, 113, 113, 0.5);
+    color: #fff;
   }
 
-  .dock-btn.stop:active { background: var(--red); color: #fff; box-shadow: 0 0 20px var(--red-glow); }
+  .dock-btn.stop:active { background: var(--red-hi); }
 
-  /* ==================== SLIDE-OVER SETTINGS DRAWER ==================== */
+  /* ==================== SLIDE-OVER MATTE SETTINGS DRAWER ==================== */
   .backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.58);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.62);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.2s ease;
+    transition: opacity 0.18s ease;
     z-index: 40;
   }
 
@@ -925,26 +1105,25 @@
     top: 0;
     right: 0;
     bottom: 0;
-    width: min(340px, 86vw);
-    background: rgba(12, 15, 22, 0.94);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
+    width: min(344px, 86vw);
+    background: #12151c;
     border-left: 1px solid var(--border);
     padding: max(16px, var(--safe-t)) max(18px, var(--safe-r)) max(18px, var(--safe-b)) 18px;
     transform: translateX(102%);
-    transition: transform 0.22s cubic-bezier(.2,.8,.2,1);
+    transition: transform 0.2s cubic-bezier(.2,.8,.2,1);
     z-index: 45;
     display: flex;
     flex-direction: column;
     gap: 14px;
     overflow-y: auto;
     touch-action: pan-y;
+    box-shadow: -14px 0 40px rgba(0, 0, 0, 0.65);
   }
 
   #drawerSettings.open { transform: translateX(0); }
 
   .drawer-head { display: flex; align-items: center; justify-content: space-between; }
-  .drawer-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+  .drawer-head h3 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.02em; }
 
   .sec-label {
     font-size: 10px;
@@ -952,39 +1131,46 @@
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--muted);
-    margin: 2px 0 8px;
+    margin: 0 0 7px;
   }
 
   .seg-group {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
+    gap: 5px;
     padding: 4px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    background: #0b0d12;
     border: 1px solid var(--border);
   }
 
+  .seg-group.cols-3 { grid-template-columns: repeat(3, 1fr); }
+
   .seg-btn {
     height: 32px;
-    border-radius: 10px;
+    border-radius: 8px;
     border: none;
     background: transparent;
     color: var(--muted);
     font-size: 11px;
-    font-weight: 650;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     cursor: pointer;
   }
 
-  .seg-btn.active { background: rgba(245, 158, 11, 0.22); color: var(--amber); }
+  .seg-btn.active {
+    background: #232936;
+    color: var(--amber);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
 
   .action-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 
   .mini-btn {
     height: 36px;
-    border-radius: 11px;
+    border-radius: 10px;
     border: 1px solid var(--border);
-    background: rgba(255, 255, 255, 0.05);
+    background: linear-gradient(180deg, #1d222c 0%, #151921 100%);
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -994,22 +1180,22 @@
     gap: 6px;
   }
 
-  .mini-btn:active { background: rgba(255, 255, 255, 0.14); }
-  .mini-btn.accent { border-color: rgba(56, 189, 248, 0.42); background: rgba(56, 189, 248, 0.14); color: #bae6fd; }
+  .mini-btn:active { background: #13161d; }
+  .mini-btn.accent { border-color: rgba(56, 189, 248, 0.36); background: #12212f; color: #bae6fd; }
 
   .range-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; margin-bottom: 8px; }
-  .range-row input[type="range"] { width: 140px; accent-color: var(--amber); }
+  .range-row input[type="range"] { width: 136px; accent-color: var(--amber); }
 
-  .toggle-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .toggle-list { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 
   .chk-pill {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 8px 10px;
-    border-radius: 11px;
+    border-radius: 9px;
     border: 1px solid var(--border);
-    background: rgba(255, 255, 255, 0.03);
+    background: #161a22;
     font-size: 11px;
     font-weight: 500;
     cursor: pointer;
@@ -1025,9 +1211,7 @@
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background: rgba(0, 0, 0, 0.72);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: rgba(0, 0, 0, 0.74);
     z-index: 60;
   }
 
@@ -1037,21 +1221,21 @@
     width: min(440px, 92vw);
     max-height: 90vh;
     overflow-y: auto;
-    border-radius: 22px;
+    border-radius: 18px;
     border: 1px solid var(--border);
-    background: #0e121a;
+    background: #131720;
     padding: 20px 22px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
     touch-action: pan-y;
   }
 
   .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-  .modal-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
+  .modal-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
 
   .wifi-status-box {
     font-size: 11px;
     color: var(--muted);
-    background: rgba(255, 255, 255, 0.04);
+    background: #0c0e13;
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 8px 10px;
@@ -1063,9 +1247,9 @@
   .modal-foot { display: flex; gap: 8px; }
 
   .crash-pre {
-    background: #06080c;
+    background: #090b0f;
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 10px;
     padding: 10px;
     font-size: 11px;
     color: #fca5a5;
@@ -1078,24 +1262,25 @@
 
   #toast {
     position: fixed;
-    top: calc(max(12px, var(--safe-t)) + 48px);
+    top: calc(max(10px, var(--safe-t)) + 48px);
     left: 50%;
     transform: translate(-50%, -10px);
     padding: 8px 16px;
-    border-radius: 999px;
-    background: rgba(15, 20, 30, 0.92);
+    border-radius: 10px;
+    background: #161a22;
     border: 1px solid var(--border-hi);
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--text);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.18s ease, transform 0.18s ease;
+    transition: opacity 0.16s ease, transform 0.16s ease;
     z-index: 80;
     white-space: nowrap;
     max-width: 86vw;
     overflow: hidden;
     text-overflow: ellipsis;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   }
 
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -1103,7 +1288,7 @@
 </head>
 <body>
 
-<!-- ==================== 1. MINIMALIST 3-BUTTON MAIN MENU ==================== -->
+<!-- ==================== 1. MATTE 3-BUTTON MAIN MENU ==================== -->
 <section id="screenMenu">
   <header class="menu-top">
     <div class="brand">
@@ -1194,8 +1379,10 @@
   </div>
 </section>
 
-<!-- ==================== 3. FULL-SCREEN DRIVING COCKPIT ==================== -->
-<section id="screenCockpit" class="hidden">
+<!-- ==================== 3. MATTE DRIVING COCKPIT ==================== -->
+<section id="screenCockpit" class="hidden layout-fpv">
+  <div id="matteDeckFrame"></div>
+
   <div id="videoLayer">
     <canvas id="videoCanvas"></canvas>
     <div id="videoPlaceholder">
@@ -1246,22 +1433,34 @@
         <span class="dot red"></span>
         <span>REC</span>
       </button>
+      <button id="btnCycleView" class="view-chip hidden" title="Switch Live View Size" type="button">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        <span id="lblViewChip">FPV</span>
+      </button>
       <button id="btnOpenSettings" class="icon-btn" title="Settings" aria-label="Settings">
         <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
       </button>
     </div>
   </header>
 
+  <!-- Self-Centering 4-Way Pan/Tilt Gimbal Joystick -->
   <div id="ptzFloat">
     <div class="ptz-head">
       <span id="ptzVal">90&deg;/90&deg;</span>
       <button id="btnCtrCam" class="ptz-ctr" type="button">CTR</button>
     </div>
-    <div id="ptzPad" class="ptz-pad">
-      <div id="ptzDot" class="ptz-dot"></div>
+    <div id="ptzWell" class="ptz-well">
+      <div class="ptz-cross-h"></div>
+      <div class="ptz-cross-v"></div>
+      <span class="ptz-arr u">&#9650;</span>
+      <span class="ptz-arr d">&#9660;</span>
+      <span class="ptz-arr l">&#9664;</span>
+      <span class="ptz-arr r">&#9654;</span>
+      <div id="ptzKnob" class="ptz-knob"></div>
     </div>
   </div>
 
+  <!-- Left Drive Controller -->
   <div id="ctrlLeft" class="ctrl-left">
     <div id="wellThr" class="stick-well">
       <div class="stick-track-v"></div>
@@ -1275,6 +1474,7 @@
     </div>
   </div>
 
+  <!-- Right Steering Controller -->
   <div id="ctrlRight" class="ctrl-right">
     <div id="wellStr" class="stick-well">
       <div class="stick-track-h"></div>
@@ -1288,7 +1488,7 @@
       </div>
     </div>
     <div id="gyroBox" class="gyro-box hidden">
-      <span style="font-size:11px;letter-spacing:.1em;color:var(--muted);">TILT STEER</span>
+      <span style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);">TILT STEER</span>
       <div class="gyro-track"><div id="gyroInd" class="gyro-ind"></div></div>
       <button id="btnGyroZero" class="gyro-btn" type="button">Zero Tilt</button>
     </div>
@@ -1317,22 +1517,31 @@
     </button>
   </div>
 
+  <div id="secViewLayout">
+    <div class="sec-label">Live View Layout</div>
+    <div class="seg-group cols-3">
+      <button class="seg-btn view-opt active" data-view="fpv" type="button">FPV Full</button>
+      <button class="seg-btn view-opt" data-view="deck" type="button">Deck</button>
+      <button class="seg-btn view-opt" data-view="mini" type="button">Mini</button>
+    </div>
+  </div>
+
   <div>
     <div class="sec-label">Drive Style</div>
     <div class="seg-group">
-      <button class="seg-btn active" data-style="sticks" type="button">Sticks</button>
-      <button class="seg-btn" data-style="wheel" type="button">Wheel</button>
-      <button class="seg-btn" data-style="gyro" type="button">Gyro</button>
-      <button class="seg-btn" data-style="pads" type="button">Pads</button>
+      <button class="seg-btn style-opt active" data-style="sticks" type="button">Sticks</button>
+      <button class="seg-btn style-opt" data-style="wheel" type="button">Wheel</button>
+      <button class="seg-btn style-opt" data-style="gyro" type="button">Gyro</button>
+      <button class="seg-btn style-opt" data-style="pads" type="button">Pads</button>
     </div>
   </div>
 
   <div id="secCamTools">
-    <div class="sec-label">Camera</div>
+    <div class="sec-label">Camera Tools</div>
     <div class="action-grid">
       <button id="btnSnap" class="mini-btn" type="button">Snapshot</button>
       <button id="btnRec" class="mini-btn" type="button">Record</button>
-      <button id="btnFitToggle" class="mini-btn" type="button">View: Fill</button>
+      <button id="btnFitToggle" class="mini-btn" type="button">FPV: Fill</button>
       <button id="btnWakeCam" class="mini-btn" type="button">Wake Cam</button>
       <button id="btnEditOnline" class="mini-btn accent hidden" style="grid-column:span 2;" type="button">Edit Online URL &amp; PIN</button>
     </div>
@@ -1347,6 +1556,14 @@
     <div class="range-row">
       <span>Steer Gain <strong id="lblSteer">100%</strong></span>
       <input id="rngSteer" type="range" min="40" max="100" step="5" value="100" />
+    </div>
+    <div class="range-row">
+      <span>Gimbal Speed <strong id="lblPtzSpd">85&deg;/s</strong></span>
+      <input id="rngPtzSpd" type="range" min="35" max="150" step="5" value="85" />
+    </div>
+    <div class="range-row" id="rowHudAlpha">
+      <span>HUD Opacity <strong id="lblAlpha">82%</strong></span>
+      <input id="rngAlpha" type="range" min="40" max="100" step="2" value="82" />
     </div>
     <div class="toggle-list">
       <label class="chk-pill"><span>Swap Hands</span><input id="chkSwap" type="checkbox" /></label>
@@ -1427,11 +1644,14 @@
   const $ = id => document.getElementById(id);
   const nativeBridge = window.AndroidBridge || null;
 
-  const CFG_KEY = 'rc1_cockpit_v3';
+  const CFG_KEY = 'rc1_cockpit_v4';
   const cfg = Object.assign({
+    view: 'fpv',
     style: 'sticks',
     speed: 75,
     steer: 100,
+    ptzSpeed: 85,
+    hudAlpha: 82,
     swap: false,
     haptic: true,
     invT: false,
@@ -1480,15 +1700,33 @@
     $('screenCockpit').classList.toggle('hidden', name !== 'cockpit');
   }
 
+  function applyCockpitLayout() {
+    const sc = $('screenCockpit');
+    const hasCam = (currentScreen === 'fpv' || currentScreen === 'online');
+    sc.classList.remove('layout-fpv', 'layout-deck', 'layout-mini', 'mode-nocam');
+    if (!hasCam) {
+      sc.classList.add('mode-nocam');
+    } else {
+      const v = (cfg.view === 'deck' || cfg.view === 'mini') ? cfg.view : 'fpv';
+      sc.classList.add('layout-' + v);
+      $('lblViewChip').textContent = v.toUpperCase();
+    }
+    document.documentElement.style.setProperty('--hud-alpha', (cfg.hudAlpha / 100).toFixed(2));
+  }
+
   function enterMode(mode) {
     stopAllLoops();
     resetDriveInputs();
+    stopPtzStick();
     currentScreen = mode;
 
     const hasCam = (mode === 'fpv' || mode === 'online');
     $('videoLayer').classList.toggle('hidden', !hasCam);
     $('lrBackdrop').classList.toggle('hidden', hasCam);
+    $('secViewLayout').classList.toggle('hidden', !hasCam);
     $('secCamTools').classList.toggle('hidden', !hasCam);
+    $('btnCycleView').classList.toggle('hidden', !hasCam);
+    $('rowHudAlpha').classList.toggle('hidden', !hasCam);
     $('rowMirror').classList.toggle('hidden', !hasCam);
     $('rowBoost').classList.toggle('hidden', !hasCam);
     $('btnWakeCam').classList.toggle('hidden', mode !== 'fpv');
@@ -1507,6 +1745,7 @@
     $('videoPlaceholder').classList.remove('hidden');
     $('videoWaitTxt').textContent = mode === 'online' ? 'Connecting video stream...' : 'Waiting for GX_W3666 Wi-Fi';
 
+    applyCockpitLayout();
     showScreen('cockpit');
     if (nativeBridge && nativeBridge.setAppMode) {
       try { nativeBridge.setAppMode(mode); } catch (_) {}
@@ -1538,6 +1777,7 @@
     closeModals();
     stopRecordingIfActive();
     resetDriveInputs();
+    stopPtzStick();
     pushCommand(true, false);
     stopAllLoops();
     currentScreen = 'menu';
@@ -1679,7 +1919,7 @@
 
   function clearCanvas() {
     if (canvas.width > 0 && canvas.height > 0) {
-      ctx.fillStyle = '#050608';
+      ctx.fillStyle = '#06070a';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
   }
@@ -1918,6 +2158,7 @@
   function stopAllLoops() {
     stopVideoLoop();
     stopPoll();
+    stopPtzStick();
     clearInterval(cmdTimer);
     cmdTimer = null;
     onlineCmdQueued = null;
@@ -1994,7 +2235,7 @@
     }
   }
 
-  // ---------- Controls ----------
+  // ---------- Drive Controls ----------
   function bindAxisStick(well, cap, axis) {
     let pid = null;
     function update(cx, cy) {
@@ -2106,41 +2347,106 @@
   bindPad($('btnFwd'), 'f'); bindPad($('btnRev'), 'b');
   bindPad($('btnLeft'), 'l'); bindPad($('btnRight'), 'r');
 
-  const ptzPad = $('ptzPad'), ptzDot = $('ptzDot'), ptzVal = $('ptzVal');
+  // ---------- Self-Centering 4-Way Pan/Tilt Velocity Joystick ----------
+  const ptzWell = $('ptzWell'), ptzKnob = $('ptzKnob'), ptzVal = $('ptzVal');
   let ptzPid = null;
-  function syncPtzUI() {
-    const px = ((state.pan - 15) / 150) * 100;
-    const py = ((165 - state.tilt) / 150) * 100;
-    ptzDot.style.left = px + '%';
-    ptzDot.style.top = py + '%';
+  let ptzVx = 0, ptzVy = 0;
+  let ptzRaf = null;
+  let ptzLastTs = 0;
+
+  function syncPtzLabel() {
     ptzVal.textContent = `${Math.round(state.pan)}°/${Math.round(state.tilt)}°`;
   }
-  function updatePtz(cx, cy) {
-    const r = ptzPad.getBoundingClientRect();
-    const nx = Math.max(0, Math.min(1, (cx - r.left) / r.width));
-    const ny = Math.max(0, Math.min(1, (cy - r.top) / r.height));
-    state.pan = Math.round(15 + nx * 150);
-    state.tilt = Math.round(165 - ny * 150);
-    syncPtzUI();
-    pushCommand(false, false);
+
+  function ptzTick(ts) {
+    if (ptzPid === null || (ptzVx === 0 && ptzVy === 0)) {
+      ptzRaf = null;
+      return;
+    }
+    const dt = ptzLastTs ? Math.min(0.08, (ts - ptzLastTs) / 1000) : 0.016;
+    ptzLastTs = ts;
+
+    const rate = cfg.ptzSpeed || 85;
+    const prevPan = Math.round(state.pan);
+    const prevTilt = Math.round(state.tilt);
+
+    state.pan = Math.max(15, Math.min(165, state.pan + ptzVx * rate * dt));
+    state.tilt = Math.max(15, Math.min(165, state.tilt + ptzVy * rate * dt));
+
+    if (Math.round(state.pan) !== prevPan || Math.round(state.tilt) !== prevTilt) {
+      syncPtzLabel();
+      pushCommand(false, false);
+    }
+    ptzRaf = requestAnimationFrame(ptzTick);
   }
-  ptzPad.addEventListener('pointerdown', e => {
+
+  function updatePtzStick(cx, cy) {
+    const r = ptzWell.getBoundingClientRect();
+    const maxD = r.width * 0.30;
+    let dx = (cx - (r.left + r.width / 2)) / maxD;
+    let dy = (cy - (r.top + r.height / 2)) / maxD;
+
+    const mag = Math.hypot(dx, dy);
+    if (mag > 1) {
+      dx /= mag;
+      dy /= mag;
+    }
+
+    // Soft cardinal axis locking so UP/DOWN/LEFT/RIGHT moves cleanly without wobble
+    const absX = Math.abs(dx), absY = Math.abs(dy);
+    if (absX > absY * 1.65) {
+      dy = 0;
+    } else if (absY > absX * 1.65) {
+      dx = 0;
+    }
+
+    const dead = 0.16;
+    const shape = v => Math.abs(v) < dead ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - dead) / (1 - dead), 1.25);
+
+    ptzVx = shape(dx);
+    ptzVy = shape(-dy);
+
+    ptzKnob.style.transform = `translate(${(dx * maxD).toFixed(1)}px, ${(dy * maxD).toFixed(1)}px)`;
+
+    if ((ptzVx !== 0 || ptzVy !== 0) && !ptzRaf) {
+      ptzLastTs = performance.now();
+      ptzRaf = requestAnimationFrame(ptzTick);
+    }
+  }
+
+  function stopPtzStick(e) {
+    if (e && e.pointerId !== ptzPid) return;
+    ptzPid = null;
+    ptzVx = 0;
+    ptzVy = 0;
+    if (ptzRaf) {
+      cancelAnimationFrame(ptzRaf);
+      ptzRaf = null;
+    }
+    ptzKnob.classList.remove('active');
+    ptzKnob.style.transform = 'translate(0, 0)';
+  }
+
+  ptzWell.addEventListener('pointerdown', e => {
     e.preventDefault();
     ptzPid = e.pointerId;
-    try { ptzPad.setPointerCapture(ptzPid); } catch (_) {}
-    updatePtz(e.clientX, e.clientY);
+    try { ptzWell.setPointerCapture(ptzPid); } catch (_) {}
+    ptzKnob.classList.add('active');
+    updatePtzStick(e.clientX, e.clientY);
   });
-  ptzPad.addEventListener('pointermove', e => { if (e.pointerId === ptzPid) updatePtz(e.clientX, e.clientY); });
-  const endPtz = e => { if (e && e.pointerId !== ptzPid) return; ptzPid = null; pushCommand(false, false); };
-  ptzPad.addEventListener('pointerup', endPtz);
-  ptzPad.addEventListener('pointercancel', endPtz);
+  ptzWell.addEventListener('pointermove', e => { if (e.pointerId === ptzPid) updatePtzStick(e.clientX, e.clientY); });
+  ptzWell.addEventListener('pointerup', stopPtzStick);
+  ptzWell.addEventListener('pointercancel', stopPtzStick);
+
   $('btnCtrCam').addEventListener('click', () => {
-    state.pan = 90; state.tilt = 90;
-    syncPtzUI();
+    stopPtzStick();
+    state.pan = 90;
+    state.tilt = 90;
+    syncPtzLabel();
     tick(14);
     pushCommand(false, true);
   });
-  syncPtzUI();
+  syncPtzLabel();
 
   function resetDriveInputs() {
     pads.f = pads.b = pads.l = pads.r = false;
@@ -2157,7 +2463,9 @@
   }
 
   function syncSettingsUI() {
-    document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.style === cfg.style));
+    document.querySelectorAll('.view-opt').forEach(b => b.classList.toggle('active', b.dataset.view === cfg.view));
+    document.querySelectorAll('.style-opt').forEach(b => b.classList.toggle('active', b.dataset.style === cfg.style));
+
     const s = cfg.style;
     $('wellThr').classList.toggle('hidden', s === 'pads');
     $('padsThr').classList.toggle('hidden', s !== 'pads');
@@ -2174,6 +2482,11 @@
     $('lblSpeed').textContent = cfg.speed + '%';
     $('rngSteer').value = cfg.steer;
     $('lblSteer').textContent = cfg.steer + '%';
+    $('rngPtzSpd').value = cfg.ptzSpeed;
+    $('lblPtzSpd').textContent = cfg.ptzSpeed + '°/s';
+    $('rngAlpha').value = cfg.hudAlpha;
+    $('lblAlpha').textContent = cfg.hudAlpha + '%';
+
     $('chkSwap').checked = cfg.swap;
     $('chkHap').checked = cfg.haptic;
     $('chkInvT').checked = cfg.invT;
@@ -2184,7 +2497,8 @@
     $('chkBoost').checked = cfg.lowLight;
 
     canvas.classList.toggle('fit', cfg.fitMode);
-    $('btnFitToggle').textContent = cfg.fitMode ? 'View: Fit' : 'View: Fill';
+    $('btnFitToggle').textContent = cfg.fitMode ? 'FPV: Fit' : 'FPV: Fill';
+    applyCockpitLayout();
   }
 
   function openDrawer() {
@@ -2210,6 +2524,7 @@
     $('modalCrash').classList.remove('open');
   }
 
+  // ---------- Event Wiring ----------
   $('btnPickFpv').addEventListener('click', () => { tick(14); enterMode('fpv'); });
   $('btnPickLr').addEventListener('click', () => { tick(14); enterMode('wifi_lr'); });
   $('btnPickOnline').addEventListener('click', () => {
@@ -2239,6 +2554,17 @@
 
   $('btnBackMenu').addEventListener('click', () => { tick(12); returnToMenu(); });
 
+  $('btnCycleView').addEventListener('click', () => {
+    const order = ['fpv', 'deck', 'mini'];
+    const idx = order.indexOf(cfg.view);
+    cfg.view = order[(idx + 1) % order.length];
+    saveCfg();
+    syncSettingsUI();
+    tick(12);
+    const names = { fpv: 'View: FPV Full', deck: 'View: Matte Deck', mini: 'View: Mini Cam + Big Sticks' };
+    showToast(names[cfg.view], 1200);
+  });
+
   $('btnStatusPill').addEventListener('click', () => {
     tick(12);
     if (currentScreen === 'fpv' && nativeBridge && nativeBridge.connect) {
@@ -2260,6 +2586,7 @@
 
   $('btnStop').addEventListener('click', () => {
     resetDriveInputs();
+    stopPtzStick();
     tick(25);
     pushCommand(true, false);
     showToast('Motors Stopped', 1100);
@@ -2269,7 +2596,16 @@
   $('btnCloseSettings').addEventListener('click', closeDrawer);
   $('drawerBackdrop').addEventListener('click', closeDrawer);
 
-  document.querySelectorAll('.seg-btn').forEach(btn => {
+  document.querySelectorAll('.view-opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      cfg.view = btn.dataset.view;
+      saveCfg();
+      syncSettingsUI();
+      tick(12);
+    });
+  });
+
+  document.querySelectorAll('.style-opt').forEach(btn => {
     btn.addEventListener('click', () => {
       cfg.style = btn.dataset.style;
       saveCfg();
@@ -2304,6 +2640,9 @@
 
   $('rngSpeed').addEventListener('input', e => { cfg.speed = +e.target.value; saveCfg(); syncSettingsUI(); });
   $('rngSteer').addEventListener('input', e => { cfg.steer = +e.target.value; saveCfg(); syncSettingsUI(); });
+  $('rngPtzSpd').addEventListener('input', e => { cfg.ptzSpeed = +e.target.value; saveCfg(); syncSettingsUI(); });
+  $('rngAlpha').addEventListener('input', e => { cfg.hudAlpha = +e.target.value; saveCfg(); syncSettingsUI(); });
+
   $('chkSwap').addEventListener('change', e => { cfg.swap = e.target.checked; saveCfg(); syncSettingsUI(); });
   $('chkHap').addEventListener('change', e => { cfg.haptic = e.target.checked; saveCfg(); });
   $('chkInvT').addEventListener('change', e => { cfg.invT = e.target.checked; saveCfg(); });
