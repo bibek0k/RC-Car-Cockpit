@@ -720,9 +720,10 @@
     width: 100%;
     aspect-ratio: 2 / 1;
     image-rendering: pixelated;
-    background: #05070a;
-    border: 1.5px solid #1a283b;
+    background: #04070d;
+    border: 1.5px solid #163047;
     border-radius: 5px;
+    box-shadow: inset 0 0 10px rgba(56, 232, 255, 0.08);
     display: block;
   }
   .stor-track { width: 100%; height: 5px; border-radius: 99px; background: #080b10; border: 1px solid var(--border); overflow: hidden; margin-bottom: 8px; }
@@ -3146,15 +3147,17 @@
 
   // ==================== OLED STUDIO, CHAT & VIDEO/GIF CONVERTER ====================
   const OLED_PRESETS = [
-    { id: 0, name: 'Robot Eyes', sub: 'Reactive to drive & lights' },
-    { id: 1, name: 'Happy / Wink', sub: 'Cheerful wink face' },
-    { id: 2, name: 'Angry / Turbo', sub: 'Fierce boost face' },
-    { id: 3, name: 'Heart Pulse', sub: 'Beating love icon' },
-    { id: 4, name: 'Sleepy Zzz', sub: 'Resting snooze' },
-    { id: 5, name: 'Matrix Rain', sub: 'Digital cascade' },
-    { id: 6, name: 'Starfield', sub: '3D warp stars' },
-    { id: 7, name: 'Equalizer', sub: 'Reactive power bars' },
-    { id: 8, name: 'Dashboard', sub: 'Battery & car HUD' }
+    { id: 0, name: 'Auto Face', sub: 'Reactive + idle cycle' },
+    { id: 1, name: 'Happy Dome', sub: 'Chunky bean dome eyes' },
+    { id: 2, name: 'Laugh', sub: '> < + bouncing D mouth' },
+    { id: 3, name: 'Wink', sub: 'Dome + chunky < wink' },
+    { id: 4, name: 'Joy Smile', sub: 'Arch eyes + u smile' },
+    { id: 5, name: 'Surprised', sub: '2-stage squash O face' },
+    { id: 6, name: 'Bored', sub: 'Half-lidded glancing' },
+    { id: 7, name: 'Sleepy', sub: 'Peaceful u u crescents' },
+    { id: 8, name: 'Crying', sub: '4s waterfall cycle' },
+    { id: 9, name: 'Angry Turbo', sub: '2-stage V fierce eyes' },
+    { id: 10, name: 'Dashboard', sub: 'Animated robot HUD' }
   ];
 
   const oledState = { mode: 'preset:0', chat: '', free: 0, total: 0, slots: [], uploading: false, activeTab: 'presets' };
@@ -3532,156 +3535,508 @@
     presetCanvases.set(p.id, cv);
   });
 
-  // Single shared ~15 FPS requestAnimationFrame loop (active ONLY when Studio modal + Presets tab are open)
+  // Shared 30 FPS requestAnimationFrame loop using exact-replica EyeRig parametric math
   let studioRafId = null;
   let lastStudioDrawMs = 0;
-  const starPool = Array.from({ length: 20 }, (_, i) => ({
-    x: ((i * 37) % 120) - 60,
-    y: ((i * 53) % 60) - 30,
-    z: 4 + (i * 5) % 40
-  }));
-  const matCols = [4, 20, 38, 12, 52, 8, 28, 44, 16, 60, 32, 0, 48, 24, 10, 40];
+  const presetRigs = new Map();
+
+  function makeEyeRig() {
+    return {
+      lx: 34, ly: 30, lw: 28, lh: 30, lRadius: 11,
+      rx: 94, ry: 30, rw: 28, rh: 30, rRadius: 11,
+      topLidL: 0, topLidR: 0,
+      topSlantL: 0, topSlantR: 0,
+      botCurveL: 0, botCurveR: 0,
+      chevronL: 0, chevronR: 0,
+      archMode: 0, closedMode: 0, tearProgress: 0,
+      mouthType: 0, mouthW: 14, mouthH: 6, mouthY: 49,
+      gazeX: 0, gazeY: 0,
+      dashPower: 10, dashBat: 75,
+      expr: 0, exprStartMs: 0, lastTickMs: 0,
+      nextBlinkMs: 1800, blinkStartMs: 0, blinking: false,
+      bounceImpulse: 0
+    };
+  }
+
+  function clampF(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function easeExp(cur, tgt, spd, dt) { return cur + (tgt - cur) * (1 - Math.exp(-spd * dt)); }
 
   function roundRectPath(c, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
     c.beginPath();
     if (typeof c.roundRect === 'function') {
-      c.roundRect(x, y, w, h, r);
+      c.roundRect(x, y, w, h, rad);
     } else {
-      c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
-      c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
-      c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
+      c.moveTo(x + rad, y); c.lineTo(x + w - rad, y); c.quadraticCurveTo(x + w, y, x + w, y + rad);
+      c.lineTo(x + w, y + h - rad); c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      c.lineTo(x + rad, y + h); c.quadraticCurveTo(x, y + h, x, y + h - rad);
+      c.lineTo(x, y + rad); c.quadraticCurveTo(x, y, x + rad, y);
     }
     c.closePath();
   }
 
-  function drawPresetPreview(id, cv, now) {
-    const c = cv.getContext('2d');
-    const FG = '#38bdf8';
-    const BG = '#05070a';
-    c.fillStyle = BG;
-    c.fillRect(0, 0, 128, 64);
-    c.fillStyle = FG;
-    c.strokeStyle = FG;
+  function fillEllipseHalfJS(c, cx, cy, rx, ry, topHalf, col) {
+    const iry = Math.ceil(ry);
+    if (iry < 1 || rx < 0.8) return;
+    c.fillStyle = col;
+    for (let dy = 0; dy <= iry; dy++) {
+      const ny = dy / ry;
+      if (ny > 1) continue;
+      const dx = Math.round(rx * Math.sqrt(Math.max(0, 1 - ny * ny)));
+      const py = topHalf ? (cy - dy) : (cy + dy);
+      c.fillRect(cx - dx, py, dx * 2 + 1, 1);
+    }
+  }
 
-    switch (id) {
-      case 0: { // Reactive Eyes
-        const blink = (now % 3600) > 3460;
-        const slot = Math.floor(now / 2200) % 4;
-        const lookX = slot === 1 ? -5 : (slot === 3 ? 5 : 0);
-        for (let s = -1; s <= 1; s += 2) {
-          const ex = 64 + s * 28 - 13 + lookX;
-          if (blink) {
-            roundRectPath(c, ex, 30, 26, 4, 2); c.fill();
-          } else {
-            roundRectPath(c, ex, 18, 26, 28, 7); c.fill();
-            c.fillStyle = BG;
-            c.beginPath(); c.arc(ex + 13 + lookX * 0.5, 32, 4, 0, Math.PI * 2); c.fill();
-            c.fillStyle = FG;
-          }
-        }
-        break;
-      }
-      case 1: { // Happy / Wink
-        const wink = (now % 3200) > 2800;
-        c.lineWidth = 4;
-        c.beginPath(); c.arc(36, 36, 13, Math.PI, 0); c.stroke();
-        if (wink) {
-          roundRectPath(c, 78, 30, 28, 5, 2); c.fill();
-        } else {
-          c.beginPath(); c.arc(92, 36, 13, Math.PI, 0); c.stroke();
-        }
-        c.lineWidth = 3;
-        c.beginPath(); c.arc(64, 40, 10, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
-        break;
-      }
-      case 2: { // Angry / Turbo
-        const p = (Math.floor(now / 120) % 3) * 2;
-        roundRectPath(c, 22, 22, 30, 22, 5); c.fill();
-        roundRectPath(c, 76, 22, 30, 22, 5); c.fill();
+  function drawThickChevronJS(c, cx, cy, w, h, pointRight, amt, FG) {
+    const hh = (h * 0.5) * clampF(amt, 0.22, 1.0);
+    const hw = w * 0.5;
+    const ax = pointRight ? (cx + hw) : (cx - hw);
+    const bx = pointRight ? (cx - hw) : (cx + hw);
+    c.fillStyle = FG;
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = Math.round(ax + (bx - ax) * t);
+      const yTop = Math.round(cy - hh * t);
+      const yBot = Math.round(cy + hh * t);
+      c.beginPath(); c.arc(x, yTop, 2.3, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x, yBot, 2.3, 0, Math.PI * 2); c.fill();
+    }
+  }
+
+  function drawSquircleEyeJS(c, cx, cy, w, h, rad, topLid, topSlant, botCurve, isLeft, FG, BG) {
+    const iw = Math.max(4, Math.round(w));
+    const ih = Math.max(2, Math.round(h));
+    const ir = Math.min(Math.round(rad), Math.floor(Math.min(iw, ih) / 2));
+    const x0 = Math.round(cx - iw * 0.5);
+    const y0 = Math.round(cy - ih * 0.5);
+
+    c.fillStyle = FG;
+    roundRectPath(c, x0, y0, iw, ih, ir);
+    c.fill();
+
+    if (botCurve > 0.02) {
+      const cutY = Math.round(cy + 42 - botCurve * 18);
+      c.fillStyle = BG;
+      c.beginPath(); c.arc(Math.round(cx), cutY, 22, 0, Math.PI * 2); c.fill();
+    }
+
+    const lidH = Math.round(ih * clampF(topLid, 0, 0.94));
+    if (lidH > 0) {
+      c.fillStyle = BG;
+      c.fillRect(x0 - 2, y0 - 2, iw + 4, lidH + 2);
+    }
+
+    const cutTopY = y0 + lidH;
+    const xOuter = isLeft ? (x0 - 2) : (x0 + iw + 2);
+    const xInner = isLeft ? (x0 + iw + 2) : (x0 - 2);
+    c.fillStyle = BG;
+    if (topSlant > 0.35) {
+      c.beginPath();
+      c.moveTo(xOuter, cutTopY - 4);
+      c.lineTo(xInner, cutTopY - 4);
+      c.lineTo(xInner, Math.round(cutTopY + topSlant));
+      c.closePath();
+      c.fill();
+    } else if (topSlant < -0.35) {
+      c.beginPath();
+      c.moveTo(xOuter, cutTopY - 4);
+      c.lineTo(xInner, cutTopY - 4);
+      c.lineTo(xOuter, Math.round(cutTopY - topSlant));
+      c.closePath();
+      c.fill();
+    }
+  }
+
+  function drawFaceEyeSlotJS(c, cx, cy, w, h, rad, topLid, topSlant, botCurve, chevron, archMode, closedMode, isLeft, pointRight, FG, BG) {
+    if (chevron > 0.55) {
+      drawThickChevronJS(c, cx, cy, 20, 16, pointRight, (chevron - 0.55) / 0.45, FG);
+    } else if (archMode > 0.55) {
+      const s = clampF((archMode - 0.55) / 0.45, 0.2, 1.0);
+      const icx = Math.round(cx), by = Math.round(cy + 7);
+      fillEllipseHalfJS(c, icx, by, 14, 14 * s, true, FG);
+      fillEllipseHalfJS(c, icx, by, 10, 8.5 * s, true, BG);
+    } else if (closedMode > 0.55) {
+      const s = clampF((closedMode - 0.55) / 0.45, 0.2, 1.0);
+      const icx = Math.round(cx), ty = Math.round(cy - 2);
+      fillEllipseHalfJS(c, icx, ty, 13, 11 * s, false, FG);
+      fillEllipseHalfJS(c, icx, ty, 10.8, 6.5 * s, false, BG);
+    } else {
+      drawSquircleEyeJS(c, cx, cy, w, h, rad, topLid, topSlant, botCurve, isLeft, FG, BG);
+    }
+  }
+
+  function drawCryWaterfallsJS(c, lx, ly, rx, ry, phaseSec, FG) {
+    const t4 = phaseSec % 4.0;
+    if (t4 < 0.6) return;
+    if (t4 < 1.6) {
+      const p = clampF((t4 - 0.6) / 0.7, 0, 1);
+      const rxh = 4.5 * p, ryh = 2.5 * p;
+      fillEllipseHalfJS(c, Math.round(lx + 4), Math.round(ly + 12), rxh, ryh, true, FG);
+      fillEllipseHalfJS(c, Math.round(lx + 4), Math.round(ly + 12), rxh, ryh, false, FG);
+      fillEllipseHalfJS(c, Math.round(rx - 4), Math.round(ry + 12), rxh, ryh, true, FG);
+      fillEllipseHalfJS(c, Math.round(rx - 4), Math.round(ry + 12), rxh, ryh, false, FG);
+      return;
+    }
+    const eyeBot = ly + 11;
+    let startY = eyeBot, endY = 63;
+    if (t4 < 2.0) {
+      endY = eyeBot + (63 - eyeBot) * clampF((t4 - 1.6) / 0.35, 0, 1);
+    } else if (t4 >= 3.4) {
+      startY = eyeBot + (63 - eyeBot) * clampF((t4 - 3.4) / 0.55, 0, 1);
+    }
+    const yA = Math.max(0, Math.round(startY)), yB = Math.min(63, Math.round(endY));
+    c.fillStyle = FG;
+    for (let y = yA; y <= yB; y++) {
+      const flare = (y > 54) ? (y - 54) * 0.28 : 0;
+      const hw = 5.2 + flare;
+      const wave = Math.sin(y * 0.25 - phaseSec * 15) * 1.45;
+      const span = Math.round(hw * 2);
+      c.fillRect(Math.round((lx + 3) + wave - hw), y, span, 1);
+      c.fillRect(Math.round((rx - 3) + wave - hw), y, span, 1);
+    }
+  }
+
+  function drawFaceMouthJS(c, mx, my, mw, mh, mouthType, FG, BG) {
+    if (mouthType < 0.4) return;
+    const icx = Math.round(mx), icy = Math.round(my);
+    const iw = Math.max(4, Math.round(mw)), ih = Math.max(4, Math.round(mh));
+    if (mouthType < 1.5) {
+      const topY = icy - Math.floor(ih / 2), rad = Math.floor(iw / 2);
+      c.fillStyle = FG;
+      roundRectPath(c, icx - Math.floor(iw / 2), topY - rad, iw, ih + rad, rad);
+      c.fill();
+      c.fillStyle = BG;
+      c.fillRect(icx - Math.floor(iw / 2) - 2, topY - rad - 2, iw + 4, rad + 2);
+    } else if (mouthType < 2.5) {
+      fillEllipseHalfJS(c, icx, icy - Math.floor(ih / 2), iw * 0.5, ih, false, FG);
+      fillEllipseHalfJS(c, icx, icy - Math.floor(ih / 2), Math.max(1, iw * 0.5 - 2), Math.max(1, ih - 2), false, BG);
+    } else {
+      const ir = Math.min(5, Math.floor(iw / 2));
+      c.fillStyle = FG;
+      roundRectPath(c, icx - Math.floor(iw / 2), icy - Math.floor(ih / 2), iw, ih, ir);
+      c.fill();
+      if (iw >= 8 && ih >= 10) {
         c.fillStyle = BG;
-        c.beginPath(); c.moveTo(18, 16); c.lineTo(56, 28); c.lineTo(56, 16); c.fill();
-        c.beginPath(); c.moveTo(110, 16); c.lineTo(72, 28); c.lineTo(72, 16); c.fill();
-        c.beginPath(); c.arc(38, 35, 4, 0, Math.PI * 2); c.fill();
-        c.beginPath(); c.arc(90, 35, 4, 0, Math.PI * 2); c.fill();
-        c.fillStyle = FG;
-        c.fillRect(8, 53, 16 + p, 2);
-        c.fillRect(104 - p, 53, 16 + p, 2);
-        break;
-      }
-      case 3: { // Heart Pulse
-        const r = (Math.floor(now / 180) % 4 === 0) ? 17 : 13;
-        c.beginPath(); c.arc(64 - r / 2, 32 - r / 3, r / 2, 0, Math.PI * 2); c.fill();
-        c.beginPath(); c.arc(64 + r / 2, 32 - r / 3, r / 2, 0, Math.PI * 2); c.fill();
-        c.beginPath(); c.moveTo(64 - r, 32 - r / 5); c.lineTo(64 + r, 32 - r / 5); c.lineTo(64, 32 + r); c.fill();
-        if (Math.floor(now / 300) % 2 === 0) {
-          c.fillRect(20, 15, 5, 2); c.fillRect(22, 13, 2, 6);
-          c.fillRect(102, 47, 5, 2); c.fillRect(104, 45, 2, 6);
-        }
-        break;
-      }
-      case 4: { // Sleepy Zzz
-        roundRectPath(c, 24, 34, 26, 4, 2); c.fill();
-        roundRectPath(c, 78, 34, 26, 4, 2); c.fill();
-        const zOff = Math.floor(now / 160) % 14;
-        c.font = 'bold 10px monospace'; c.fillText('z', 96, 28 - zOff * 0.5);
-        c.font = 'bold 15px monospace'; c.fillText('Z', 106, 22 - zOff);
-        break;
-      }
-      case 5: { // Matrix Rain
-        for (let i = 0; i < 16; i++) {
-          matCols[i] = (matCols[i] + 3 + (i % 3)) % 76;
-          const x = i * 8 + 2, y = matCols[i] - 12;
-          for (let t = 0; t < 5; t++) {
-            const py = y - t * 4;
-            if (py >= 0 && py < 62) c.fillRect(x, py, 3, 2);
-          }
-        }
-        break;
-      }
-      case 6: { // Starfield Warp
-        for (let i = 0; i < starPool.length; i++) {
-          const st = starPool[i];
-          st.z -= 2;
-          if (st.z <= 1) {
-            st.x = ((Math.floor(now) + i * 29) % 110) - 55;
-            st.y = ((Math.floor(now) + i * 17) % 54) - 27;
-            st.z = 42;
-          }
-          const px = 64 + (st.x * 32) / st.z;
-          const py = 32 + (st.y * 32) / st.z;
-          if (px >= 0 && px < 128 && py >= 0 && py < 64) {
-            const sz = st.z < 16 ? 2 : 1;
-            c.fillRect(px, py, sz, sz);
-          }
-        }
-        break;
-      }
-      case 7: { // Equalizer Bars
-        for (let i = 0; i < 12; i++) {
-          const w = 0.5 + 0.5 * Math.sin(now * 0.01 + i * 0.7);
-          const h = Math.min(54, Math.max(6, Math.round(6 + w * 42)));
-          c.fillRect(5 + i * 10, 60 - h, 7, h);
-        }
-        break;
-      }
-      case 8:
-      default: { // Live Dashboard
-        c.lineWidth = 1.5;
-        roundRectPath(c, 1, 1, 126, 62, 4); c.stroke();
-        c.font = 'bold 9px monospace';
-        c.fillText('LINK', 6, 13);
-        const batTxt = $('batTxt').textContent || '--';
-        c.fillText('BAT:' + batTxt, 56, 13);
-        c.fillRect(1, 17, 126, 1);
-        const barW = Math.round(45 + 35 * Math.sin(now * 0.004));
-        c.fillText('SPD', 6, 32);
-        c.strokeRect(30, 24, 90, 9);
-        c.fillRect(32, 26, barW, 5);
-        c.fillText('LGT:' + ($('lblLights').textContent || 'OFF'), 6, 52);
-        break;
+        roundRectPath(c, icx - Math.floor((iw - 6) / 2), icy - Math.floor((ih - 6) / 2), iw - 6, ih - 6, Math.max(1, ir - 3));
+        c.fill();
       }
     }
+  }
+
+  function renderParametricFaceJS(c, rig, expr, now, tgtGazeX, tgtGazeY, turboShake, stageLoopSec, FG, BG) {
+    if (rig.lastTickMs === 0) { rig.lastTickMs = now; rig.exprStartMs = now; }
+    const dt = clampF((now - rig.lastTickMs) / 1000, 0.004, 0.08);
+    rig.lastTickMs = now;
+
+    if (expr !== rig.expr) {
+      rig.expr = expr;
+      rig.exprStartMs = now;
+      rig.bounceImpulse = 1.0;
+    }
+    let exprSec = (now - rig.exprStartMs) / 1000;
+    if (stageLoopSec > 0) exprSec = (now / 1000) % stageLoopSec;
+    const timeSec = now / 1000;
+
+    const isSquircle = (expr === 0 || expr === 6 || expr === 5 || expr === 9 || expr === 8 || expr === 1);
+    if (isSquircle && !rig.blinking && now >= rig.nextBlinkMs) {
+      rig.blinking = true;
+      rig.blinkStartMs = now;
+      rig.nextBlinkMs = now + (expr === 6 ? 4800 : 3400) + ((now * 17) % 1400);
+    }
+    const blinkDur = (expr === 6) ? 260 : 230;
+    let blinkSquash = 0, blinkStretch = 0;
+    if (rig.blinking) {
+      const bAge = now - rig.blinkStartMs;
+      if (bAge >= blinkDur) rig.blinking = false;
+      else if (bAge < blinkDur / 2) blinkSquash = Math.sin((bAge / (blinkDur / 2)) * 1.5708);
+      else {
+        const p = (bAge - blinkDur / 2) / (blinkDur / 2);
+        blinkSquash = Math.cos(p * 1.5708);
+        blinkStretch = Math.sin(p * 3.14159) * 3.2;
+      }
+    }
+    rig.bounceImpulse = easeExp(rig.bounceImpulse, 0, 8.5, dt);
+
+    let tgtLx = 34, tgtLy = 30, tgtLw = 28, tgtLh = 30, tgtLr = 11;
+    let tgtRx = 94, tgtRy = 30, tgtRw = 28, tgtRh = 30, tgtRr = 11;
+    let tgtTopLidL = 0, tgtTopLidR = 0, tgtSlantL = 0, tgtSlantR = 0;
+    let tgtBotCurveL = 0, tgtBotCurveR = 0, tgtChevL = 0, tgtChevR = 0;
+    let tgtArch = 0, tgtClosed = 0, tgtTear = 0;
+    let tgtMouthType = 0, tgtMouthW = 14, tgtMouthH = 6, tgtMouthY = 49;
+    let gx = tgtGazeX, gy = tgtGazeY;
+    const breath = Math.sin(timeSec * 2.1) * 1.0;
+
+    switch (expr) {
+      case 0: tgtLy += breath; tgtRy += breath; break; // Neutral
+      case 1: { // Happy Dome
+        const hop = -rig.bounceImpulse * 4.0 + breath * 0.7;
+        tgtLw = 30; tgtLh = 19; tgtLr = 11; tgtRw = 30; tgtRh = 19; tgtRr = 11;
+        tgtLy = 30 + hop; tgtRy = 30 + hop;
+        tgtBotCurveL = 1; tgtBotCurveR = 1;
+        break;
+      }
+      case 2: // Wink
+        tgtLw = 30; tgtLh = 19; tgtLr = 11; tgtLy = 29 + breath * 0.5; tgtBotCurveL = 1;
+        tgtRw = 24; tgtRh = 20; tgtRy = 30; tgtChevR = 1;
+        break;
+      case 3: // Laugh
+        tgtLw = 24; tgtLh = 20; tgtChevL = 1;
+        tgtRw = 24; tgtRh = 20; tgtChevR = 1;
+        tgtMouthType = 1; tgtMouthW = 16;
+        tgtMouthH = 13 + 2 * Math.sin(timeSec * 12);
+        tgtMouthY = 49 + 2 * Math.sin(timeSec * 6);
+        gx = 0; gy = 0;
+        break;
+      case 4: // Joy Smile
+        tgtLw = 28; tgtLh = 14; tgtRw = 28; tgtRh = 14;
+        tgtLy = 29 + breath * 0.7; tgtRy = 29 + breath * 0.7;
+        tgtArch = 1; tgtMouthType = 2; tgtMouthW = 14; tgtMouthH = 6; tgtMouthY = 47;
+        break;
+      case 5: // Surprised 2-stage
+        tgtMouthType = 3;
+        if (exprSec < 0.45) {
+          tgtLw = 26; tgtLh = 34; tgtLr = 12; tgtRw = 26; tgtRh = 34; tgtRr = 12;
+          tgtMouthW = 10; tgtMouthH = 14; tgtMouthY = 49;
+        } else {
+          const quiv = Math.sin(timeSec * 28) * 0.6;
+          tgtLw = 28; tgtLh = 24; tgtLr = 10; tgtRw = 28; tgtRh = 24; tgtRr = 10;
+          tgtMouthW = 10 + quiv; tgtMouthH = 13 - quiv * 0.5; tgtMouthY = 49;
+        }
+        break;
+      case 6: { // Bored
+        tgtLw = 28; tgtLh = 28; tgtLr = 10; tgtRw = 28; tgtRh = 28; tgtRr = 10;
+        tgtTopLidL = 0.52; tgtTopLidR = 0.52; tgtSlantL = 1.8; tgtSlantR = 1.8;
+        if (Math.abs(gx) < 0.1) {
+          const bt = exprSec % 6.0;
+          gx = (bt < 2.3) ? -8 : ((bt < 4.8) ? 8 : 0);
+        }
+        break;
+      }
+      case 7: // Closed Sleepy
+        tgtLw = 26; tgtLh = 11; tgtRw = 26; tgtRh = 11;
+        tgtLy = 32 + breath; tgtRy = 32 + breath;
+        tgtClosed = 1; gx = 0; gy = 0;
+        break;
+      case 8: { // Cry 4s waterfall
+        const t4 = exprSec % 4.0;
+        tgtLw = 28; tgtLh = 26; tgtLr = 10; tgtRw = 28; tgtRh = 26; tgtRr = 10;
+        tgtSlantL = -10.5; tgtSlantR = -10.5; tgtTear = 1;
+        if (t4 >= 0.6 && t4 < 1.6) {
+          const trem = Math.sin(t4 * 48) * 1.0;
+          tgtLx += trem; tgtRx += trem;
+        }
+        break;
+      }
+      case 9: // Angry Turbo 2-stage
+        if (exprSec < 0.35) {
+          tgtLw = 28; tgtLh = 18; tgtLr = 8; tgtRw = 28; tgtRh = 18; tgtRr = 8;
+          tgtSlantL = 5; tgtSlantR = 5;
+        } else {
+          tgtLw = 28; tgtLh = 26; tgtLr = 9; tgtRw = 28; tgtRh = 26; tgtRr = 9;
+          tgtSlantL = 14.5; tgtSlantR = 14.5;
+          if (turboShake) {
+            const vx = Math.sin(timeSec * 62), vy = Math.cos(timeSec * 53);
+            tgtLx += vx; tgtRx += vx; tgtLy += vy; tgtRy += vy;
+          }
+        }
+        break;
+    }
+
+    const spd = (expr === 5 || expr === 9) ? 16 : 12;
+    rig.gazeX = easeExp(rig.gazeX, gx, 11, dt);
+    rig.gazeY = easeExp(rig.gazeY, gy, 11, dt);
+
+    rig.lx = easeExp(rig.lx, tgtLx + rig.gazeX, spd, dt);
+    rig.ly = easeExp(rig.ly, tgtLy + rig.gazeY - blinkStretch * 0.5 - rig.bounceImpulse * 2.0, spd, dt);
+    rig.lw = easeExp(rig.lw, tgtLw + blinkSquash * 4.0 - blinkStretch * 0.4, 18, dt);
+    rig.lh = easeExp(rig.lh, Math.max(2, tgtLh * (1 - blinkSquash * 0.93) + blinkStretch), 22, dt);
+    rig.lRadius = easeExp(rig.lRadius, tgtLr, spd, dt);
+
+    rig.rx = easeExp(rig.rx, tgtRx + rig.gazeX, spd, dt);
+    rig.ry = easeExp(rig.ry, tgtRy + rig.gazeY - blinkStretch * 0.5 - rig.bounceImpulse * 2.0, spd, dt);
+    rig.rw = easeExp(rig.rw, tgtRw + blinkSquash * 4.0 - blinkStretch * 0.4, 18, dt);
+    rig.rh = easeExp(rig.rh, Math.max(2, tgtRh * (1 - blinkSquash * 0.93) + blinkStretch), 22, dt);
+    rig.rRadius = easeExp(rig.rRadius, tgtRr, spd, dt);
+
+    rig.topLidL = easeExp(rig.topLidL, tgtTopLidL, 11, dt);
+    rig.topLidR = easeExp(rig.topLidR, tgtTopLidR, 11, dt);
+    rig.topSlantL = easeExp(rig.topSlantL, tgtSlantL, 13, dt);
+    rig.topSlantR = easeExp(rig.topSlantR, tgtSlantR, 13, dt);
+    rig.botCurveL = easeExp(rig.botCurveL, tgtBotCurveL, 12, dt);
+    rig.botCurveR = easeExp(rig.botCurveR, tgtBotCurveR, 12, dt);
+    rig.chevronL = easeExp(rig.chevronL, tgtChevL, 14, dt);
+    rig.chevronR = easeExp(rig.chevronR, tgtChevR, 14, dt);
+    rig.archMode = easeExp(rig.archMode, tgtArch, 13, dt);
+    rig.closedMode = easeExp(rig.closedMode, tgtClosed, 13, dt);
+    rig.tearProgress = easeExp(rig.tearProgress, tgtTear, 10, dt);
+
+    rig.mouthType = easeExp(rig.mouthType, tgtMouthType, 16, dt);
+    rig.mouthW = easeExp(rig.mouthW, tgtMouthW, 14, dt);
+    rig.mouthH = easeExp(rig.mouthH, tgtMouthH, 14, dt);
+    rig.mouthY = easeExp(rig.mouthY, tgtMouthY, 14, dt);
+
+    drawFaceEyeSlotJS(c, rig.lx, rig.ly, rig.lw, rig.lh, rig.lRadius, rig.topLidL, rig.topSlantL, rig.botCurveL, rig.chevronL, rig.archMode, rig.closedMode, true, true, FG, BG);
+    drawFaceEyeSlotJS(c, rig.rx, rig.ry, rig.rw, rig.rh, rig.rRadius, rig.topLidR, rig.topSlantR, rig.botCurveR, rig.chevronR, rig.archMode, rig.closedMode, false, false, FG, BG);
+
+    if (rig.tearProgress > 0.35 && expr === 8) {
+      drawCryWaterfallsJS(c, rig.lx, rig.ly, rig.rx, rig.ry, exprSec, FG);
+    }
+    drawFaceMouthJS(c, 64, rig.mouthY, rig.mouthW, rig.mouthH, rig.mouthType, FG, BG);
+  }
+
+  function renderRobotDashboardJS(c, rig, now, FG, BG) {
+    if (rig.lastTickMs === 0) rig.lastTickMs = now;
+    const dt = clampF((now - rig.lastTickMs) / 1000, 0.005, 0.08);
+    rig.lastTickMs = now;
+    const timeSec = now / 1000;
+
+    const batTxt = ($('batTxt') && $('batTxt').textContent) || '--%';
+    const parsedBat = parseInt(batTxt, 10);
+    const batValid = !isNaN(parsedBat);
+    const batPct = batValid ? clampF(parsedBat, 0, 100) : Math.round(55 + 15 * Math.sin(timeSec * 1.4));
+    const rawPwr = Math.min(100, Math.round((Math.abs(state.y || 0) + Math.abs(state.x || 0)) * (cfg.speed || 75)));
+    const tgtPwr = rawPwr < 3 ? (10 + 18 * (0.5 + 0.5 * Math.sin(timeSec * 2.2))) : rawPwr;
+    rig.dashPower = easeExp(rig.dashPower, clampF(tgtPwr, 0, 100), 10, dt);
+    rig.dashBat = easeExp(rig.dashBat, batPct, 8, dt);
+
+    // Top Left: Chunky rounded battery capsule
+    const lowFlash = batValid && batPct < 20 && (Math.floor(now / 360) % 2 === 0);
+    if (!lowFlash) {
+      c.strokeStyle = FG; c.lineWidth = 1.5;
+      roundRectPath(c, 2.5, 3.5, 23, 11, 3); c.stroke();
+      c.fillStyle = FG; c.fillRect(26, 6, 2, 6);
+      const fw = Math.round(18 * (rig.dashBat / 100));
+      if (fw > 0) { roundRectPath(c, 5, 6, fw, 6, 1); c.fill(); }
+    }
+    c.fillStyle = FG;
+    c.font = 'bold 9px monospace';
+    c.fillText(batValid ? `${batPct}%` : '--%', 30, 12);
+
+    // Top Center: Mini reactive robot eyes
+    const miniBlink = (now % 3500) > 3370;
+    const mx = Math.round((state.x || 0) * 2.2);
+    const my = Math.round(-(state.y || 0) * 1.2);
+    c.fillStyle = FG;
+    if (miniBlink) {
+      roundRectPath(c, 54 + mx, 8 + my, 8, 2, 1); c.fill();
+      roundRectPath(c, 66 + mx, 8 + my, 8, 2, 1); c.fill();
+    } else {
+      roundRectPath(c, 54 + mx, 6 + my, 8, 6, 2); c.fill();
+      roundRectPath(c, 66 + mx, 6 + my, 8, 6, 2); c.fill();
+    }
+
+    // Top Right: Outward-pulsing wireless arcs + mode tag
+    const waveStep = Math.floor(now / 260) % 4;
+    const wx = 86, wy = 13;
+    c.beginPath(); c.arc(wx, wy, 1.3, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = FG; c.lineWidth = 1.3;
+    for (let a = 1; a <= 3; a++) {
+      if (waveStep >= a) {
+        c.beginPath();
+        c.arc(wx, wy, a * 3 + 1, -Math.PI * 0.45, Math.PI * 0.08);
+        c.stroke();
+      }
+    }
+    const modeTag = currentScreen === 'online' ? 'NET' : (link.mode === 'ble' ? 'BLE' : 'AP');
+    c.font = 'bold 9px monospace';
+    c.fillText(modeTag, 100, 12);
+
+    // Bottom Main Area: Thick rounded semi-circular speedometer arc at (64, 58)
+    const arcCx = 64, arcCy = 58, rMid = 27.5, rOut = 32;
+    for (let i = 0; i <= 36; i++) {
+      const frac = i / 36;
+      const theta = Math.PI - frac * Math.PI;
+      const cxPos = Math.cos(theta), syPos = Math.sin(theta);
+      if (frac <= rig.dashPower / 100) {
+        c.beginPath();
+        c.arc(Math.round(arcCx + cxPos * rMid), Math.round(arcCy - syPos * rMid), 4.2, 0, Math.PI * 2);
+        c.fill();
+      } else if (i % 3 === 0) {
+        c.beginPath();
+        c.arc(Math.round(arcCx + cxPos * rOut), Math.round(arcCy - syPos * rOut), 1.2, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    const dispPwr = Math.round(rawPwr > 0 ? rawPwr : rig.dashPower);
+    c.font = 'bold 15px monospace';
+    c.textAlign = 'center';
+    c.fillText(String(dispPwr), 64, 54);
+    c.textAlign = 'left';
+
+    // Left Flank: Headlight beam or L bar
+    const lLit = (state.lights === 1) || (state.lights === 2 && Math.floor(now / 280) % 2 === 0);
+    if (lLit) {
+      c.beginPath(); c.arc(8, 42, 4, 0, Math.PI * 2); c.fill();
+      const beam = 4 + (Math.floor(now / 110) % 4) * 2;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(14, 38); c.lineTo(16 + beam, 34);
+      c.moveTo(14, 42); c.lineTo(18 + beam, 42);
+      c.moveTo(14, 46); c.lineTo(16 + beam, 50);
+      c.stroke();
+    } else {
+      const lH = Math.max(2, Math.round((rig.dashPower / 100) * 30));
+      c.strokeStyle = FG; c.lineWidth = 1.2;
+      roundRectPath(c, 5.5, 26.5, 7, 33, 3); c.stroke();
+      roundRectPath(c, 7, 58 - lH, 4, lH, 1); c.fill();
+    }
+
+    // Right Flank: Smoke puffs or R bar
+    if (state.smoke) {
+      roundRectPath(c, 111, 53, 10, 5, 2); c.fill();
+      c.strokeStyle = FG; c.lineWidth = 1.3;
+      for (let p = 0; p < 3; p++) {
+        const step = (Math.floor(now / 95) + p * 7) % 21;
+        const px = 115 + Math.round(Math.sin(step * 0.45 + p) * 3);
+        const py = 50 - step;
+        if (py >= 22) { c.beginPath(); c.arc(px, py, step < 7 ? 2.2 : 3.0, 0, Math.PI * 2); c.stroke(); }
+      }
+    } else {
+      const rH = Math.max(2, Math.round((rig.dashPower / 100) * 30));
+      c.strokeStyle = FG; c.lineWidth = 1.2;
+      roundRectPath(c, 115.5, 26.5, 7, 33, 3); c.stroke();
+      roundRectPath(c, 117, 58 - rH, 4, rH, 1); c.fill();
+    }
+  }
+
+  function drawPresetPreview(id, cv, now) {
+    const c = cv.getContext('2d');
+    const FG = '#38e8ff';
+    const BG = '#04070d';
+    c.fillStyle = BG;
+    c.fillRect(0, 0, 128, 64);
+
+    let rig = presetRigs.get(id);
+    if (!rig) { rig = makeEyeRig(); presetRigs.set(id, rig); }
+
+    switch (id) {
+      case 0: { // Auto Face preview showcase cycles organically through expressions
+        const cycle = [0, 1, 3, 4, 2, 6, 7, 8, 9, 5];
+        const idx = Math.floor(now / 2600) % cycle.length;
+        const expr = cycle[idx];
+        const gSlot = Math.floor(now / 1500) % 4;
+        const gX = (expr === 0) ? (gSlot === 1 ? -6 : (gSlot === 3 ? 6 : 0)) : 0;
+        renderParametricFaceJS(c, rig, expr, now, gX, 0, expr === 9, 0, FG, BG);
+        break;
+      }
+      case 1:  renderParametricFaceJS(c, rig, 1, now, 0, 0, false, 0, FG, BG); break;
+      case 2:  renderParametricFaceJS(c, rig, 3, now, 0, 0, false, 0, FG, BG); break;
+      case 3:  renderParametricFaceJS(c, rig, 2, now, 0, 0, false, 0, FG, BG); break;
+      case 4:  renderParametricFaceJS(c, rig, 4, now, 0, 0, false, 0, FG, BG); break;
+      case 5:  renderParametricFaceJS(c, rig, 5, now, 0, 0, false, 3.2, FG, BG); break;
+      case 6:  renderParametricFaceJS(c, rig, 6, now, 0, 0, false, 0, FG, BG); break;
+      case 7:  renderParametricFaceJS(c, rig, 7, now, 0, 0, false, 0, FG, BG); break;
+      case 8:  renderParametricFaceJS(c, rig, 8, now, 0, 0, false, 0, FG, BG); break;
+      case 9:  renderParametricFaceJS(c, rig, 9, now, 0, 0, true, 3.2, FG, BG); break;
+      case 10:
+      default: renderRobotDashboardJS(c, rig, now, FG, BG); break;
+    }
+
+    // Subtle LED matrix dot texture over #04070d
+    c.fillStyle = 'rgba(4, 7, 13, 0.18)';
+    for (let y = 0; y < 64; y += 2) c.fillRect(0, y, 128, 1);
   }
 
   function studioPreviewFrame(ts) {
@@ -3689,7 +4044,7 @@
       studioRafId = null;
       return;
     }
-    if (ts - lastStudioDrawMs >= 66) { // ~15 FPS cap
+    if (ts - lastStudioDrawMs >= 33) { // ~30 FPS parametric OLED studio preview
       lastStudioDrawMs = ts;
       presetCanvases.forEach((cv, pid) => drawPresetPreview(pid, cv, ts));
       slotThumbCanvases.forEach((cv, slot) => {
