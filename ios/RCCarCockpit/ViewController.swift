@@ -9,6 +9,7 @@ final class ViewController: UIViewController, WKScriptMessageHandler, WKNavigati
     private var webView: WKWebView!
     private var cameraService: CameraStreamService!
     private var carController: BleCarController!
+    private var bundledCockpitUrl: URL?
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -18,12 +19,28 @@ final class ViewController: UIViewController, WKScriptMessageHandler, WKNavigati
         super.viewDidLoad()
         view.backgroundColor = .black
 
+        let foundUrl =
+            Bundle.main.url(forResource: "cockpit", withExtension: "html") ??
+            Bundle.main.url(forResource: "cockpit", withExtension: "html", subdirectory: "Resources")
+        bundledCockpitUrl = foundUrl
+
         let htmlData: Data
-        if let url = Bundle.main.url(forResource: "cockpit", withExtension: "html"),
-           let loaded = try? Data(contentsOf: url) {
+        if let url = foundUrl, let loaded = try? Data(contentsOf: url), !loaded.isEmpty {
             htmlData = loaded
         } else {
-            htmlData = Data("<html><body style='background:#0d0e11;color:#fff;font-family:sans-serif;padding:24px'><h2>Missing cockpit.html</h2></body></html>".utf8)
+            let bundleFiles = listBundleContents()
+            let escapedList = bundleFiles
+                .replacingOccurrences(of: "&", with: "&amp;")
+                .replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;")
+            let diagHtml = """
+            <html><body style="background:#0d0e11;color:#fff;font-family:-apple-system,sans-serif;padding:24px">
+            <h2 style="color:#f59e0b">Missing cockpit.html</h2>
+            <p style="color:#9ca3af">Bundle path: \(Bundle.main.bundleURL.path)</p>
+            <pre style="background:#161922;padding:12px;border-radius:8px;overflow:auto;font-size:12px;color:#e5e7eb">\(escapedList)</pre>
+            </body></html>
+            """
+            htmlData = Data(diagHtml.utf8)
         }
 
         cameraService = CameraStreamService(cockpitHtmlData: htmlData)
@@ -143,9 +160,29 @@ final class ViewController: UIViewController, WKScriptMessageHandler, WKNavigati
         webView?.scrollView.setContentOffset(.zero, animated: false)
     }
 
+    private func listBundleContents() -> String {
+        let base = Bundle.main.bundleURL
+        let fm = FileManager.default
+        guard let items = fm.enumerator(at: base, includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey]) else {
+            return "(unable to enumerate bundle directory)"
+        }
+        var lines: [String] = []
+        let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
+        for case let itemUrl as URL in items {
+            let rel = itemUrl.path.replacingOccurrences(of: prefix, with: "")
+            let size = (try? itemUrl.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            lines.append("\(rel) (\(size) bytes)")
+        }
+        return lines.isEmpty ? "(bundle empty)" : lines.sorted().joined(separator: "\n")
+    }
+
     private func loadCockpit() {
-        guard let url = URL(string: "http://\(CameraStreamService.httpHost):\(cameraService.boundHttpPort)/") else { return }
-        webView.load(URLRequest(url: url))
+        if cameraService.boundHttpPort > 0,
+           let url = URL(string: "http://\(CameraStreamService.httpHost):\(cameraService.boundHttpPort)/") {
+            webView.load(URLRequest(url: url))
+        } else if let fileUrl = bundledCockpitUrl {
+            webView.loadFileURL(fileUrl, allowingReadAccessTo: fileUrl.deletingLastPathComponent())
+        }
     }
 
     // MARK: - WKScriptMessageHandler

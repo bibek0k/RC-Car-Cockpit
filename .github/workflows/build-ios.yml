@@ -39,6 +39,38 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Verify iOS bundle contents (cockpit.html + AppIcon)
+        working-directory: ios
+        run: |
+          APP_DIR="build/Build/Products/Release-iphoneos/RCCarCockpit.app"
+          echo "=== Bundle contents inside $APP_DIR ==="
+          find "$APP_DIR" -maxdepth 3 -exec ls -lh {} +
+
+          HTML_FILE=$(find "$APP_DIR" -name "cockpit.html" | head -n 1)
+          if [ -z "$HTML_FILE" ]; then
+            echo "::error::cockpit.html missing from $APP_DIR"
+            exit 1
+          fi
+          HTML_SIZE=$(wc -c < "$HTML_FILE")
+          echo "Found cockpit.html at $HTML_FILE ($HTML_SIZE bytes)"
+          if [ "$HTML_SIZE" -le 102400 ]; then
+            echo "::error::cockpit.html too small ($HTML_SIZE bytes <= 102400)"
+            exit 1
+          fi
+
+          if [ ! -f "$APP_DIR/Assets.car" ]; then
+            echo "::error::Assets.car missing from $APP_DIR"
+            exit 1
+          fi
+
+          ICON_PNG=$(find "$APP_DIR" -maxdepth 2 -name "AppIcon*.png" | head -n 1)
+          if [ -z "$ICON_PNG" ] && ! /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" "$APP_DIR/Info.plist" >/dev/null 2>&1; then
+            echo "::error::Neither AppIcon*.png nor CFBundleIcons found in $APP_DIR"
+            exit 1
+          fi
+          echo "AppIcon check passed (Assets.car present; ICON_PNG='$ICON_PNG')"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" "$APP_DIR/Info.plist" || true
+
       - name: Package unsigned IPA
         working-directory: ios
         run: |
