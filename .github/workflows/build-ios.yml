@@ -48,7 +48,7 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Verify iOS bundle contents (cockpit.html + AppIcon)
+      - name: Verify iOS bundle contents (cockpit.html + AppIcon + UILaunchScreen)
         working-directory: ios
         run: |
           APP_DIR="build/Build/Products/Release-iphoneos/RCCarCockpit.app"
@@ -78,7 +78,14 @@ jobs:
             exit 1
           fi
           echo "AppIcon check passed (Assets.car present; ICON_PNG='$ICON_PNG')"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons" "$APP_DIR/Info.plist" || true
+
+          if ! /usr/libexec/PlistBuddy -c "Print :UILaunchScreen" "$APP_DIR/Info.plist" >/dev/null 2>&1 && \
+             ! /usr/libexec/PlistBuddy -c "Print :UILaunchStoryboardName" "$APP_DIR/Info.plist" >/dev/null 2>&1; then
+            echo "::error::UILaunchScreen and UILaunchStoryboardName missing from $APP_DIR/Info.plist (would trigger legacy letterbox mode)"
+            exit 1
+          fi
+          echo "=== Compiled Info.plist ==="
+          plutil -p "$APP_DIR/Info.plist"
 
       - name: Package unsigned IPA
         working-directory: ios

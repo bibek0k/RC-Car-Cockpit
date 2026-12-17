@@ -17,7 +17,7 @@ final class ViewController: UIViewController, WKScriptMessageHandler, WKNavigati
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        view.backgroundColor = UIColor(red: 11.0 / 255.0, green: 14.0 / 255.0, blue: 20.0 / 255.0, alpha: 1.0)
 
         let foundUrl =
             Bundle.main.url(forResource: "cockpit", withExtension: "html") ??
@@ -50,6 +50,12 @@ final class ViewController: UIViewController, WKScriptMessageHandler, WKNavigati
         setupWebView()
         observeAppLifecycle()
         loadCockpit()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
 
     deinit {
@@ -119,8 +125,8 @@ final class ViewController: UIViewController, WKScriptMessageHandler, WKNavigati
         let wv = WKWebView(frame: view.bounds, configuration: cfg)
         wv.translatesAutoresizingMaskIntoConstraints = false
         wv.isOpaque = false
-        wv.backgroundColor = .black
-        wv.scrollView.backgroundColor = .black
+        wv.backgroundColor = view.backgroundColor
+        wv.scrollView.backgroundColor = view.backgroundColor
         wv.scrollView.bounces = false
         wv.scrollView.contentInsetAdjustmentBehavior = .never
         wv.navigationDelegate = self

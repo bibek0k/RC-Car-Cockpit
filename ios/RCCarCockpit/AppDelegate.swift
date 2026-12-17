@@ -22,7 +22,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         NSSetUncaughtExceptionHandler(rc1UncaughtExceptionHandler)
 
         let win = UIWindow(frame: UIScreen.main.bounds)
-        win.backgroundColor = .black
+        win.backgroundColor = UIColor(red: 11.0 / 255.0, green: 14.0 / 255.0, blue: 20.0 / 255.0, alpha: 1.0)
         win.rootViewController = ViewController()
         win.makeKeyAndVisible()
         self.window = win

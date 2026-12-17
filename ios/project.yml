@@ -32,6 +32,33 @@ targets:
         buildPhase: resources
     info:
       path: RCCarCockpit/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: en
+        CFBundleDisplayName: RC-1 Cockpit
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleName: RC-1 Cockpit
+        CFBundlePackageType: APPL
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        LSRequiresIPhoneOS: true
+        UIApplicationSupportsIndirectInputEvents: true
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UIViewControllerBasedStatusBarAppearance: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSBluetoothAlwaysUsageDescription: "RC-1 Cockpit connects over Bluetooth Low Energy to drive RC-1-CAR, read battery telemetry, and sync OLED animations."
+        NSBluetoothPeripheralUsageDescription: "RC-1 Cockpit uses Bluetooth Low Energy to communicate with RC-1-CAR."
+        NSLocalNetworkUsageDescription: "RC-1 Cockpit uses the local Wi-Fi network to receive live FPV video from the GX_W3666 camera (192.168.18.1) and control RC-Car-ESP32 (192.168.4.1)."
+        NSPhotoLibraryUsageDescription: "RC-1 Cockpit accesses photos and videos when converting media for the OLED display."
+        NSPhotoLibraryAddUsageDescription: "RC-1 Cockpit saves camera snapshots and recordings to your Photo Library."
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
     settings:
       base:
         INFOPLIST_FILE: RCCarCockpit/Info.plist
