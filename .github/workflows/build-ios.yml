@@ -16,7 +16,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o /tmp/xcodegen.zip
+            unzip -qo /tmp/xcodegen.zip -d /tmp/xg
+            mkdir -p /usr/local/bin /usr/local/share
+            cp /tmp/xg/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+            cp -R /tmp/xg/xcodegen/share/xcodegen /usr/local/share/xcodegen
+            chmod +x /usr/local/bin/xcodegen
+          fi
+          xcodegen --version
 
       - name: Sync shared cockpit.html
         run: cp app/src/main/assets/cockpit.html ios/RCCarCockpit/Resources/cockpit.html
