@@ -1,0 +1,55 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Sync shared cockpit.html
+        run: cp app/src/main/assets/cockpit.html ios/RCCarCockpit/Resources/cockpit.html
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app
+        working-directory: ios
+        run: |
+          xcodebuild -project RCCarCockpit.xcodeproj \
+            -scheme RCCarCockpit \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          rm -rf Payload RC_Car_Cockpit.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/RCCarCockpit.app Payload/RCCarCockpit.app
+          zip -qry RC_Car_Cockpit.ipa Payload
+
+      - name: Upload Unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RC_Car_Cockpit_IPA
+          path: ios/RC_Car_Cockpit.ipa
+          if-no-files-found: error

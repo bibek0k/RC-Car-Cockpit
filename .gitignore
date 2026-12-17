@@ -13,4 +13,11 @@ local.properties
 *.keystore
 *.apk
 *.aab
+*.ipa
 captures/
+
+# iOS / Xcode
+.DS_Store
+ios/build/
+ios/*.xcodeproj/
+ios/Payload/

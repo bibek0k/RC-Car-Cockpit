@@ -1,0 +1,4684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="RC-1 Cockpit" />
+<meta name="theme-color" content="#0b0d11" />
+<title>RC-1 Cockpit</title>
+<style>
+  :root {
+    --bg: #0b0d11;
+    --chassis: #13161c;
+    --chassis-2: #181c24;
+    --surface: #1b2029;
+    --surface-hi: #232935;
+    --well: #0d0f14;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-hi: rgba(255, 255, 255, 0.16);
+    --text: #eef1f6;
+    --muted: #848e9f;
+    --amber: #f59e0b;
+    --amber-dim: rgba(245, 158, 11, 0.20);
+    --emerald: #10b981;
+    --emerald-dim: rgba(16, 185, 129, 0.18);
+    --blue: #38bdf8;
+    --blue-dim: rgba(56, 189, 248, 0.18);
+    --purple: #a855f7;
+    --purple-dim: rgba(168, 85, 247, 0.24);
+    --red: #dc2626;
+    --red-hi: #ef4444;
+    --hud-alpha: 0.82;
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-r: env(safe-area-inset-right, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-l: env(safe-area-inset-left, 0px);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input, textarea, .crash-pre {
+    -webkit-touch-callout: default;
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: auto;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    touch-action: none;
+  }
+
+  button, input {
+    font-family: inherit;
+    color: inherit;
+    outline: none;
+  }
+
+  .hidden { display: none !important; }
+
+  /* ==================== SCREEN 1: MATTE 3-BUTTON MAIN MENU ==================== */
+  #screenMenu {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: max(16px, var(--safe-t)) max(26px, var(--safe-r)) max(18px, var(--safe-b)) max(26px, var(--safe-l));
+    background:
+      radial-gradient(65% 60% at 50% 0%, rgba(255, 255, 255, 0.035), transparent 70%),
+      linear-gradient(180deg, #0f1217 0%, #090b0f 100%);
+    z-index: 30;
+  }
+
+  .menu-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    color: var(--text);
+  }
+
+  .brand-logo {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    object-fit: contain;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    image-rendering: pixelated;
+  }
+
+  .menu-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, #1d222c 0%, #151820 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 4px 12px rgba(0, 0, 0, 0.42);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .icon-btn:active {
+    transform: scale(0.93);
+    background: #13161d;
+    border-color: var(--border-hi);
+  }
+
+  .icon-btn svg {
+    width: 19px;
+    height: 19px;
+    stroke: var(--text);
+    fill: none;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .icon-btn.danger-dot {
+    border-color: rgba(239, 68, 68, 0.48);
+    background: linear-gradient(180deg, #2a1719 0%, #1c1012 100%);
+  }
+
+  .menu-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(14px, 2.8vw, 28px);
+    align-items: center;
+    max-width: 780px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .mode-btn {
+    position: relative;
+    height: clamp(152px, 50vh, 214px);
+    width: 100%;
+    border-radius: 22px;
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, #1a1e27 0%, #12151b 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.65),
+      0 18px 36px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 13px;
+    padding: 16px 12px;
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .mode-btn::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 24%;
+    right: 24%;
+    height: 2px;
+    border-radius: 0 0 4px 4px;
+    opacity: 0.78;
+  }
+
+  .mode-btn.fpv::after { background: var(--amber); }
+  .mode-btn.lr::after { background: var(--emerald); }
+  .mode-btn.online::after { background: var(--blue); }
+
+  .mode-btn:active {
+    transform: translateY(2px) scale(0.97);
+    border-color: var(--border-hi);
+    box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.65);
+  }
+
+  .mode-icon {
+    width: clamp(54px, 15vh, 64px);
+    height: clamp(54px, 15vh, 64px);
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    background: #0f1218;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.68);
+  }
+
+  .mode-btn.fpv .mode-icon { color: var(--amber); border-color: rgba(245, 158, 11, 0.28); }
+  .mode-btn.lr .mode-icon { color: var(--emerald); border-color: rgba(16, 185, 129, 0.28); }
+  .mode-btn.online .mode-icon { color: var(--blue); border-color: rgba(56, 189, 248, 0.28); }
+
+  .mode-icon svg {
+    width: 28px;
+    height: 28px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .mode-title {
+    font-size: clamp(14px, 2vw, 17px);
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    color: var(--text);
+  }
+
+  .mode-sub {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: -7px;
+  }
+
+  .menu-foot {
+    text-align: center;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    color: rgba(132, 142, 159, 0.55);
+    text-transform: uppercase;
+  }
+
+  /* ==================== SCREEN 2: ONLINE SETUP ==================== */
+  #screenOnlineSetup {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: linear-gradient(180deg, #0f1217 0%, #090b0f 100%);
+    z-index: 25;
+  }
+
+  .setup-back {
+    position: absolute;
+    top: max(16px, var(--safe-t));
+    left: max(20px, var(--safe-l));
+  }
+
+  .setup-card {
+    width: min(440px, 92vw);
+    border-radius: 20px;
+    padding: 22px 24px;
+    background: linear-gradient(180deg, #1a1e27 0%, #12151b 100%);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 56px rgba(0, 0, 0, 0.62);
+  }
+
+  .setup-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .setup-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    background: #0f131a;
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    color: var(--blue);
+  }
+
+  .setup-badge svg {
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .setup-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  .setup-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 108px;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .field label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .field input {
+    width: 100%;
+    height: 42px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #0c0e13;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+    padding: 0 12px;
+    font-size: 13px;
+    color: var(--text);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .field input:focus { border-color: var(--blue); }
+
+  .primary-btn {
+    width: 100%;
+    height: 43px;
+    border-radius: 11px;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 20px rgba(0, 0, 0, 0.4);
+  }
+
+  .primary-btn:active { transform: scale(0.98); filter: brightness(0.94); }
+
+  .setup-err {
+    margin-top: 8px;
+    min-height: 16px;
+    font-size: 12px;
+    color: #fca5a5;
+    text-align: center;
+  }
+
+  /* ==================== SCREEN 3: MATTE DRIVING COCKPIT ==================== */
+  #screenCockpit {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: #0c0e13;
+    z-index: 10;
+  }
+
+  /* Matte chassis background for DECK, MINI, and NO-CAM modes */
+  #screenCockpit.layout-deck,
+  #screenCockpit.layout-mini,
+  #screenCockpit.mode-nocam {
+    background:
+      radial-gradient(80% 70% at 50% 0%, rgba(255, 255, 255, 0.03), transparent 70%),
+      linear-gradient(180deg, #14171e 0%, #0d1015 100%);
+  }
+
+  /* -------- LIVE VIDEO LAYER (3 VIEWING SYSTEMS: FPV, DECK, MINI) -------- */
+  #videoLayer {
+    position: absolute;
+    inset: 0;
+    background: #06070a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    z-index: 2;
+  }
+
+  /* DECK VIEW: Aspect-locked matte-bezel transmitter monitor (zero black bars) */
+  #screenCockpit.layout-deck #videoLayer {
+    top: calc(max(12px, var(--safe-t)) + 48px);
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: 340px;
+    height: 255px;
+    border-radius: 16px;
+    border: 2px solid #262c38;
+    background: #08090d;
+    box-shadow:
+      inset 0 0 0 1px rgba(0, 0, 0, 0.8),
+      0 14px 34px rgba(0, 0, 0, 0.65);
+  }
+
+  /* MINI VIEW: Aspect-locked compact top-center PiP monitor (zero black bars) */
+  #screenCockpit.layout-mini #videoLayer {
+    top: calc(max(10px, var(--safe-t)) + 46px);
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: 212px;
+    height: 159px;
+    border-radius: 14px;
+    border: 2px solid #262c38;
+    background: #08090d;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  }
+
+  #videoCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+  }
+
+  #videoCanvas.fit {
+    object-fit: contain;
+  }
+
+  #screenCockpit.layout-deck #videoCanvas,
+  #screenCockpit.layout-mini #videoCanvas {
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+  }
+
+  #videoPlaceholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    pointer-events: none;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-align: center;
+    padding: 8px;
+  }
+
+  .pulse-ring {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    display: grid;
+    place-items: center;
+    animation: pulse 1.9s ease-in-out infinite;
+  }
+
+  .pulse-ring svg {
+    width: 18px;
+    height: 18px;
+    stroke: var(--muted);
+    fill: none;
+    stroke-width: 1.8;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 0.5; }
+    50% { transform: scale(1.1); opacity: 1; }
+  }
+
+  /* Matte Deck Frame Accent (visible in DECK / MINI / NO-CAM) */
+  #matteDeckFrame {
+    position: absolute;
+    top: calc(max(10px, var(--safe-t)) + 44px);
+    left: max(12px, var(--safe-l));
+    right: max(12px, var(--safe-r));
+    bottom: max(10px, var(--safe-b));
+    border-radius: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: linear-gradient(180deg, #161a22 0%, #101319 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      inset 0 -2px 12px rgba(0, 0, 0, 0.7);
+    pointer-events: none;
+    z-index: 1;
+    display: none;
+  }
+
+  #screenCockpit.layout-deck #matteDeckFrame,
+  #screenCockpit.layout-mini #matteDeckFrame,
+  #screenCockpit.mode-nocam #matteDeckFrame {
+    display: block;
+  }
+
+  /* Long-Range Non-Camera Matte Telemetry Center Hub */
+  #lrBackdrop {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 3;
+    padding-bottom: 34px;
+  }
+
+  .lr-hub {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 26px;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background: #101319;
+    box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.72), 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .lr-tag {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--emerald);
+  }
+
+  .lr-meters { display: flex; gap: 26px; align-items: flex-end; }
+  .lr-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+
+  .lr-bar {
+    width: 14px;
+    height: 76px;
+    border-radius: 99px;
+    background: #080a0e;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .lr-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 50%;
+    height: 0%;
+    background: var(--emerald);
+    border-radius: 99px;
+    transition: height 0.08s linear, bottom 0.08s linear;
+  }
+
+  .lr-val { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .lr-lbl { font-size: 9px; color: var(--muted); letter-spacing: 0.12em; }
+
+  .hud-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, transparent 18%, transparent 78%, rgba(0, 0, 0, 0.52) 100%);
+  }
+
+  #screenCockpit.layout-deck .hud-vignette,
+  #screenCockpit.layout-mini .hud-vignette,
+  #screenCockpit.mode-nocam .hud-vignette {
+    display: none;
+  }
+
+  /* -------- CLEAN TOP BAR (Zero Overlap) -------- */
+  .hud-top {
+    position: absolute;
+    top: max(10px, var(--safe-t));
+    left: max(14px, var(--safe-l));
+    right: max(14px, var(--safe-r));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 16;
+    pointer-events: none;
+  }
+
+  .hud-top > * { pointer-events: auto; }
+  .hud-left, .hud-right { display: flex; align-items: center; gap: 8px; }
+
+  .status-pill {
+    height: 38px;
+    padding: 0 13px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(28, 32, 41, 0.92) 0%, rgba(18, 21, 28, 0.92) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.42);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .status-pill:active { transform: scale(0.96); }
+  .status-pill.live { border-color: rgba(16, 185, 129, 0.42); }
+  .status-pill.busy { border-color: rgba(245, 158, 11, 0.42); }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #5a6475; flex-shrink: 0; }
+  .dot.green { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+  .dot.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .dot.blue { background: var(--blue); box-shadow: 0 0 8px var(--blue); }
+  .dot.red { background: var(--red-hi); box-shadow: 0 0 8px var(--red-hi); }
+
+  .pill-sep { width: 1px; height: 14px; background: rgba(255, 255, 255, 0.14); }
+
+  .bat-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .bat-badge svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.9; }
+  .bat-badge.hi { color: var(--emerald); }
+  .bat-badge.mid { color: var(--amber); }
+  .bat-badge.low { color: var(--red-hi); }
+
+  .chat-dot-ind {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 8px var(--blue);
+  }
+
+  /* Floating Quick Chat Bar */
+  #chatFloatBar {
+    position: absolute;
+    top: calc(max(10px, var(--safe-t)) + 48px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(500px, 86vw);
+    padding: 8px 10px;
+    border-radius: 14px;
+    background: rgba(16, 19, 26, 0.96);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.72);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    z-index: 35;
+  }
+  #chatFloatBar input {
+    flex: 1;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: #090b10;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  #chatFloatBar input:focus { border-color: var(--blue); }
+  .chat-btn-sm {
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: #1b212c;
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .chat-btn-sm.send { border-color: rgba(56, 189, 248, 0.5); background: #102a3d; color: #e0f2fe; }
+  .chat-btn-sm.clr { border-color: rgba(239, 68, 68, 0.45); background: #2c1317; color: #fecaca; }
+
+  /* OLED Studio Modal */
+  .studio-card { width: min(640px, 95vw) !important; max-height: 92vh; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  .studio-body { overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+  .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 7px; }
+  .preset-btn {
+    padding: 6px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #0d1017;
+    text-align: center;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+  }
+  .preset-btn.active { border-color: var(--blue); background: #0f2030; box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.36), 0 0 14px rgba(56, 189, 248, 0.16); }
+  .preset-btn strong { font-size: 10.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
+  .oled-thumb {
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    image-rendering: pixelated;
+    background: #04070d;
+    border: 1.5px solid #163047;
+    border-radius: 5px;
+    box-shadow: inset 0 0 10px rgba(56, 232, 255, 0.08);
+    display: block;
+  }
+  .stor-track { width: 100%; height: 5px; border-radius: 99px; background: #080b10; border: 1px solid var(--border); overflow: hidden; margin-bottom: 8px; }
+  .stor-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--blue), var(--emerald)); transition: width 0.2s ease; }
+  .slot-list { display: flex; flex-direction: column; gap: 6px; }
+  .slot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #0d1017;
+    font-size: 11.5px;
+  }
+  .slot-row.active { border-color: var(--emerald); background: #0d1b18; }
+  .slot-thumb {
+    width: 88px;
+    height: 44px;
+    flex-shrink: 0;
+    image-rendering: pixelated;
+    background: #05070a;
+    border: 1.5px solid #1a283b;
+    border-radius: 5px;
+  }
+  .slot-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .slot-meta strong { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot-meta span { font-size: 10px; color: var(--muted); }
+  .oled-screen-box {
+    background: #03060c;
+    border: 2px solid #1e2a3b;
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .oled-canvas {
+    width: 100%;
+    max-width: 340px;
+    aspect-ratio: 2 / 1;
+    image-rendering: pixelated;
+    background: #02050a;
+    border: 1px solid #0e2438;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  .studio-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .tool-chip {
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #171b24;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .tool-chip.active { border-color: var(--blue); color: #bae6fd; background: #102536; }
+  .prog-track { width: 100%; height: 8px; border-radius: 99px; background: #090c12; border: 1px solid var(--border); overflow: hidden; }
+  .prog-fill { height: 100%; width: 0%; background: var(--blue); transition: width 0.12s linear; }
+  .conv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 11px; }
+  .conv-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .conv-row input[type="range"] { width: 96px; accent-color: var(--blue); }
+
+  .rec-chip {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 10px;
+    background: #2b1416;
+    border: 1px solid rgba(239, 68, 68, 0.55);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #fecaca;
+    cursor: pointer;
+  }
+
+  /* Compact 1-tap View Layout Switcher (FPV -> DECK -> MINI in camera modes) */
+  .view-chip {
+    height: 38px;
+    padding: 0 11px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(28, 32, 41, 0.92) 0%, rgba(18, 21, 28, 0.92) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.42);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .view-chip:active { transform: scale(0.95); }
+  .view-chip svg { width: 15px; height: 15px; stroke: var(--amber); fill: none; stroke-width: 2; }
+
+  /* -------- SELF-CENTERING 4-WAY PAN/TILT JOYSTICK -------- */
+  #ptzFloat {
+    position: absolute;
+    top: calc(max(8px, var(--safe-t)) + 48px);
+    right: max(18px, var(--safe-r));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    z-index: 15;
+    opacity: var(--hud-alpha);
+  }
+
+  #screenCockpit.layout-deck #ptzFloat,
+  #screenCockpit.layout-mini #ptzFloat,
+  #screenCockpit.mode-nocam #ptzFloat {
+    opacity: 1;
+  }
+
+  #ptzFloat.left-side { right: auto; left: max(18px, var(--safe-l)); }
+
+  .ptz-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: rgba(238, 241, 246, 0.82);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  }
+
+  .ptz-ctr {
+    border: 1px solid var(--border);
+    background: #1b2029;
+    color: var(--text);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    padding: 2px 7px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .ptz-ctr:active { background: #2a3140; border-color: var(--amber); }
+
+  .ptz-well {
+    position: relative;
+    width: clamp(78px, 22vh, 98px);
+    height: clamp(78px, 22vh, 98px);
+    border-radius: 50%;
+    border: 1.5px solid #29303d;
+    background: radial-gradient(circle at center, #0c0e13 0%, #151922 72%, #1d222d 100%);
+    box-shadow:
+      inset 0 4px 12px rgba(0, 0, 0, 0.85),
+      0 6px 18px rgba(0, 0, 0, 0.52);
+    display: grid;
+    place-items: center;
+    touch-action: none;
+  }
+
+  #screenCockpit.mode-nocam .ptz-well {
+    width: clamp(82px, 23vh, 104px);
+    height: clamp(82px, 23vh, 104px);
+  }
+
+  .ptz-cross-h, .ptz-cross-v {
+    position: absolute;
+    background: rgba(255, 255, 255, 0.10);
+    pointer-events: none;
+  }
+
+  .ptz-cross-h { width: 64%; height: 1px; }
+  .ptz-cross-v { height: 64%; width: 1px; }
+
+  .ptz-arr {
+    position: absolute;
+    font-size: 8px;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.36);
+    pointer-events: none;
+  }
+
+  .ptz-arr.u { top: 6px; }
+  .ptz-arr.d { bottom: 6px; }
+  .ptz-arr.l { left: 7px; }
+  .ptz-arr.r { right: 7px; }
+
+  .ptz-knob {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background:
+      repeating-radial-gradient(circle at center,
+        rgba(255, 255, 255, 0.05) 0 2px,
+        rgba(0, 0, 0, 0.22) 2px 4px),
+      radial-gradient(circle at 38% 32%, #3a4150 0%, #1c2029 68%, #11141a 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 5px 12px rgba(0, 0, 0, 0.72), inset 0 1px 1px rgba(255, 255, 255, 0.16);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .ptz-knob::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--amber);
+    opacity: 0.72;
+  }
+
+  .ptz-knob.active {
+    border-color: var(--amber);
+    box-shadow: 0 0 14px var(--amber-dim), 0 5px 12px rgba(0, 0, 0, 0.72);
+  }
+
+  .ptz-knob.active::after { opacity: 1; box-shadow: 0 0 8px var(--amber); }
+
+  /* -------- MATTE TACTILE DRIVE CONTROLLERS -------- */
+  .ctrl-left, .ctrl-right {
+    position: absolute;
+    bottom: max(16px, var(--safe-b));
+    z-index: 14;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: var(--hud-alpha);
+    transition: opacity 0.15s ease;
+  }
+
+  #screenCockpit.layout-deck .ctrl-left,
+  #screenCockpit.layout-deck .ctrl-right,
+  #screenCockpit.layout-mini .ctrl-left,
+  #screenCockpit.layout-mini .ctrl-right,
+  #screenCockpit.mode-nocam .ctrl-left,
+  #screenCockpit.mode-nocam .ctrl-right {
+    opacity: 1;
+  }
+
+  .ctrl-left { left: max(22px, var(--safe-l)); }
+  .ctrl-right { right: max(22px, var(--safe-r)); }
+  .ctrl-left.swapped { left: auto; right: max(22px, var(--safe-r)); }
+  .ctrl-right.swapped { right: auto; left: max(22px, var(--safe-l)); }
+
+  /* Matte Recessed Gimbal Well (Standard in FPV / DECK) */
+  .stick-well {
+    position: relative;
+    width: clamp(128px, 36vh, 166px);
+    height: clamp(128px, 36vh, 166px);
+    border-radius: 50%;
+    border: 2px solid #262c38;
+    background: radial-gradient(circle at center, #0a0c10 0%, #12151d 68%, #1a1f29 100%);
+    box-shadow:
+      inset 0 6px 18px rgba(0, 0, 0, 0.88),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+      0 10px 26px rgba(0, 0, 0, 0.55);
+    display: grid;
+    place-items: center;
+    touch-action: none;
+  }
+
+  /* Bigger controllers in MINI view */
+  #screenCockpit.layout-mini .stick-well {
+    width: clamp(146px, 41vh, 188px);
+    height: clamp(146px, 41vh, 188px);
+  }
+
+  /* EVEN BIGGER controllers in Non-Camera (Long Range) mode */
+  #screenCockpit.mode-nocam .stick-well {
+    width: clamp(154px, 44vh, 204px);
+    height: clamp(154px, 44vh, 204px);
+  }
+
+  .stick-track-v {
+    position: absolute;
+    width: 6px;
+    height: 60%;
+    border-radius: 99px;
+    background: #07080b;
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.05);
+    pointer-events: none;
+  }
+
+  .stick-track-h {
+    position: absolute;
+    height: 6px;
+    width: 60%;
+    border-radius: 99px;
+    background: #07080b;
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.05);
+    pointer-events: none;
+  }
+
+  .stick-hint {
+    position: absolute;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.36);
+    pointer-events: none;
+  }
+
+  .hint-top { top: 12px; }
+  .hint-bot { bottom: 12px; }
+  .hint-left { left: 13px; }
+  .hint-right { right: 13px; }
+
+  /* Concentric-Ring Rubberized Matte Thumbstick Cap */
+  .stick-cap {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background:
+      repeating-radial-gradient(circle at center,
+        rgba(255, 255, 255, 0.045) 0 2.5px,
+        rgba(0, 0, 0, 0.25) 2.5px 5px),
+      radial-gradient(circle at 38% 32%, #3a4252 0%, #1d222b 65%, #11141b 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 8px 18px rgba(0, 0, 0, 0.75),
+      inset 0 1px 1px rgba(255, 255, 255, 0.16);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    transition: box-shadow 0.12s ease, border-color 0.12s ease;
+  }
+
+  #screenCockpit.layout-mini .stick-cap { width: 64px; height: 64px; }
+  #screenCockpit.mode-nocam .stick-cap { width: 70px; height: 70px; }
+
+  .stick-cap::after {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #6c7689;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7);
+  }
+
+  .stick-cap.active {
+    border-color: var(--amber);
+    box-shadow: 0 0 18px var(--amber-dim), 0 8px 18px rgba(0, 0, 0, 0.75);
+  }
+
+  .stick-cap.active::after { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  /* Matte Steering Wheel */
+  .wheel-wrap {
+    width: clamp(134px, 38vh, 170px);
+    height: clamp(134px, 38vh, 170px);
+    display: grid;
+    place-items: center;
+    touch-action: none;
+  }
+
+  #screenCockpit.layout-mini .wheel-wrap { width: clamp(150px, 42vh, 190px); height: clamp(150px, 42vh, 190px); }
+  #screenCockpit.mode-nocam .wheel-wrap { width: clamp(160px, 45vh, 210px); height: clamp(160px, 45vh, 210px); }
+
+  .wheel-ring {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 15px solid #1d222c;
+    box-shadow:
+      0 12px 28px rgba(0, 0, 0, 0.65),
+      inset 0 0 0 1.5px rgba(255, 255, 255, 0.14),
+      0 0 0 1.5px rgba(255, 255, 255, 0.12);
+    background: rgba(12, 15, 21, 0.45);
+    display: grid;
+    place-items: center;
+  }
+
+  .wheel-ring::before {
+    content: "";
+    position: absolute;
+    top: -15px;
+    width: 16px;
+    height: 15px;
+    border-radius: 3px;
+    background: var(--amber);
+  }
+
+  .wheel-hub {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--border-hi);
+    background: linear-gradient(180deg, #252b37 0%, #151921 100%);
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+  }
+
+  /* Gyro Widget */
+  .gyro-box {
+    width: 152px;
+    padding: 14px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, #1b2029 0%, #13161d 100%);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .gyro-track { width: 100%; height: 8px; border-radius: 99px; background: #0a0c10; position: relative; box-shadow: inset 0 1px 3px #000; }
+
+  .gyro-ind {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--amber);
+    transform: translate(-50%, -50%);
+  }
+
+  .gyro-btn {
+    border: 1px solid var(--border-hi);
+    background: #222834;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Matte Tactical Pad Buttons */
+  .pad-col { display: flex; flex-direction: column; gap: 12px; }
+  .pad-row { display: flex; gap: 12px; }
+
+  .pad-btn {
+    width: 68px;
+    height: 68px;
+    border-radius: 16px;
+    border: 1px solid #2b3240;
+    background: linear-gradient(180deg, #222732 0%, #151921 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 6px 16px rgba(0, 0, 0, 0.55);
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    touch-action: none;
+  }
+
+  #screenCockpit.layout-mini .pad-btn { width: 78px; height: 78px; font-size: 14px; }
+  #screenCockpit.mode-nocam .pad-btn { width: 88px; height: 88px; font-size: 15px; border-radius: 20px; }
+
+  .pad-btn.active {
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+    border-color: var(--amber);
+    color: #fff;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  }
+
+  /* -------- BOTTOM CENTER MATTE DOCK (LIGHTS + SMOKE + STOP) -------- */
+  .bottom-dock {
+    position: absolute;
+    left: 50%;
+    bottom: max(14px, var(--safe-b));
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px;
+    border-radius: 15px;
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(25, 29, 38, 0.92) 0%, rgba(15, 18, 24, 0.94) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 26px rgba(0, 0, 0, 0.55);
+    z-index: 15;
+  }
+
+  .dock-btn {
+    height: 38px;
+    min-width: 86px;
+    padding: 0 13px;
+    border-radius: 10px;
+    border: 1px solid #2b3240;
+    background: linear-gradient(180deg, #212632 0%, #151921 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.11s ease, background 0.14s ease, border-color 0.14s ease;
+  }
+
+  #screenCockpit.mode-nocam .dock-btn {
+    height: 44px;
+    min-width: 96px;
+    padding: 0 14px;
+    font-size: 12px;
+    border-radius: 12px;
+  }
+
+  .dock-btn:active { transform: scale(0.95); }
+  .dock-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  .dock-btn.lights.on {
+    background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+    border-color: rgba(251, 191, 36, 0.72);
+    color: #fffbeb;
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.32);
+  }
+
+  .dock-btn.lights.blink {
+    background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+    border-color: rgba(251, 191, 36, 0.75);
+    color: #fffbeb;
+    animation: lightPulse 0.56s ease-in-out infinite;
+  }
+
+  @keyframes lightPulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 14px rgba(245, 158, 11, 0.35); }
+    50% { opacity: 0.48; box-shadow: none; }
+  }
+
+  .dock-btn.smoke.on {
+    background: linear-gradient(180deg, #6d28d9 0%, #5b21b6 100%);
+    border-color: rgba(192, 132, 252, 0.65);
+    color: #f5f3ff;
+  }
+
+  .dock-btn.stop {
+    background: linear-gradient(180deg, #b91c1c 0%, #991b1b 100%);
+    border-color: rgba(248, 113, 113, 0.5);
+    color: #fff;
+  }
+
+  .dock-btn.stop:active { background: var(--red-hi); }
+
+  /* ==================== SLIDE-OVER MATTE SETTINGS DRAWER ==================== */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.62);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+    z-index: 40;
+  }
+
+  .backdrop.open { opacity: 1; pointer-events: auto; }
+
+  #drawerSettings {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(344px, 86vw);
+    background: #12151c;
+    border-left: 1px solid var(--border);
+    padding: max(16px, var(--safe-t)) max(18px, var(--safe-r)) max(18px, var(--safe-b)) 18px;
+    transform: translateX(102%);
+    transition: transform 0.2s cubic-bezier(.2,.8,.2,1);
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    touch-action: pan-y;
+    box-shadow: -14px 0 40px rgba(0, 0, 0, 0.65);
+  }
+
+  #drawerSettings.open { transform: translateX(0); }
+
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; }
+  .drawer-head h3 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.02em; }
+
+  .sec-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 7px;
+  }
+
+  .seg-group {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    padding: 4px;
+    border-radius: 12px;
+    background: #0b0d12;
+    border: 1px solid var(--border);
+  }
+
+  .seg-group.cols-3 { grid-template-columns: repeat(3, 1fr); }
+
+  .seg-btn {
+    height: 32px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+
+  .seg-btn.active {
+    background: #232936;
+    color: var(--amber);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .action-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+
+  .mini-btn {
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, #1d222c 0%, #151921 100%);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .mini-btn:active { background: #13161d; }
+  .mini-btn.accent { border-color: rgba(56, 189, 248, 0.36); background: #12212f; color: #bae6fd; }
+
+  .range-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; margin-bottom: 8px; }
+  .range-row input[type="range"] { width: 136px; accent-color: var(--amber); }
+
+  .toggle-list { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+
+  .chk-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: #161a22;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .chk-pill input { accent-color: var(--amber); }
+
+  /* ==================== MODALS (WIFI & CRASH) ==================== */
+  .modal {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.74);
+    z-index: 60;
+  }
+
+  .modal.open { display: flex; }
+
+  .modal-card {
+    width: min(440px, 92vw);
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background: #131720;
+    padding: 20px 22px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+    touch-action: pan-y;
+  }
+
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .modal-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+
+  .wifi-status-box {
+    font-size: 11px;
+    color: var(--muted);
+    background: #0c0e13;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+    word-break: break-word;
+  }
+
+  .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .modal-foot { display: flex; gap: 8px; }
+
+  .crash-pre {
+    background: #090b0f;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 11px;
+    color: #fca5a5;
+    max-height: 45vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  #toast {
+    position: fixed;
+    top: calc(max(10px, var(--safe-t)) + 48px);
+    left: 50%;
+    transform: translate(-50%, -10px);
+    padding: 8px 16px;
+    border-radius: 10px;
+    background: #161a22;
+    border: 1px solid var(--border-hi);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 80;
+    white-space: nowrap;
+    max-width: 86vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  }
+
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+
+<!-- ==================== 1. MATTE 3-BUTTON MAIN MENU ==================== -->
+<section id="screenMenu">
+  <header class="menu-top">
+    <div class="brand">
+      <img class="brand-logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAQ5klEQVR42u1aeXBVRbr/9elzzr0392a5SW5IEEgIWyKBybAIhCXhIc6LBTOBgQf1BK3BBRXnPfWJT0ZZRGGEjPqUGccFRQZ8WERAoQAhFlsgCApRQhZZQoZANkKWm+Qu55zufn/chSQGiDho1Zt8VV2Vm3O6++tff8uv+ztECCHwTywS/smlG4BuALoB6AagG4BuALoB6AagG4BuAH4GucE5xB0dFYUlS5YcBADDMIzbpYP8cy6eEEKampoa1q1b921dXR0JrJMbhpSenhGVkpJCA+/dVkV+auGcc8MwjPr6+tqcnJw8KklCURShKIpQVZWHhYbx6urq80IIwRgzbqcuPwsAuq7rQgixfPnyA4qiCJPJJAoKCr71eDwtLper2ePxNOuapjHG2O3W5ed0Ae50OhEREdG4cePG0kGDBqWYTCbrT63HzwYAIUSSZRk2m811zz33jO4YFG+r3//YLHBTv7rZpJJEysrKztTU1Kgej8dSVFR0StO0VtJGrjcvv4Hc9iDI/NJVH79eABRC6MOHDy+XJElIksQiIiLE2bNnixhjjHPe6fiGYRhdmdc//j8+BjDGDEqpDIBNnjz52+bmZoUQIoQQxL+rgnNOsrKyap977rkMxhiTJIl0ZvoAZMaYNyYmRkRHR4mSklJht9tDJUmSOOcMgPA3+HkAUxRF2bVr19HXXnvNTCnljDHJP54QQpCEhAT32rVr0wCAc84lSeqSddNly5Ytu9lLnHNOKaUlxcXfbflkS1FhYdFos9niUFQ1RlVMDlU1ORRFjbFabQ6n0yk450UpKSl9CCES6SCtra3ObVu3Hjt85MgdERERtqioSHi9GsLCwr6JjY3ldrs9qmMfSind8/nnx/bs2as2NDqHGQbrSSQpDiBxECSOUjmusbExlkAc7tevn91kMlm6yh9IV3yWMWZcvHjxwurVq6989ulnaf/7cY4eHR0laZpOKKWCEEDXdRIVFc0/XPeB/NZba7xnz56tpZRSzjkn/m2ilNLi4uJLGRkZI1NTUxEREQFd10EpNfLz8+VVq1YdmDt37lBd1zVZlpk/TXOTyUQzMjJcA/oP6v/Sile0+vqrlFICwQEuBCwWC04WnCCPP/qwlLs399jQoUOSJUotiqIoPzoG+H3euPfee7/LmjZd7M3d7629UidcLpdoaW0Vra0uf2sVLS2toqmpiR89elSz2WwtJpPJo6qqN9DMZrPbYrG4ZFnWCSG8jakLSqlhNpvd4eHhTTabraVtP5PJ5NmwYYO3oaGBOZ3NoqWlNdiam1uEy+USlVXVYuvW7e4+vfu433nnnf1CCOF2u903W991LSAQsyRJogCQnJxcFhcX13fbts+ExWKSVFXtrA8IIWhubsa6devAOUdHKySEgBCCjtN2/F/gb0IIOOeYPn06+vTpE5zDbx3B35xz1NbWiY8+2kSOHz9anpIyuHzp0qUZgfVd1x1uhtDVq1er58+fnz927Njml19+WQghOGNMGAYTjF1r/ggv2iQJfoN23SRxoz6MMcE5F9cL9Jxz0eRsNZYuWy4mTJhYu379+oOapnnaZJ+uZQH/wqsMw2jJP5JfmZOTk/Hmm2/ivvvug2HopK6uARfKL8IXaH07NaB/IiIj7YGgCcbYrRCZ6/ahlAZ3nhCCCxfKUHqmHIYuQVUFUgYPQFxcT4TazPTJJ59kkfYox1NPPeUYMmTIV4mJiQk2my2SUkq7bAFz5849MnToL8S+fYdEdXWN7na7ha7rwqtpYvuO3WLQoGSRmNhPJPTtK+4aNVrkH/1KGIbRbpduR9M0TQghxH/859OilwNiyqQI0cMO8cqqPwkhhPB4vcIwDHG5sopv3bbdHR4eLlauXHngeuvsNFdOmjTptCQpyf/93B+QmjqExcQ4ZLPZDFmWIVMKr9eD2toqOBxRCLVaUVVVBcYYJEmCJEm4gbsF2w95FrAqwzCCzWvIWDbfjh1fjMDTc8LR6iYwDAOcMXDO4YiOIneNHGF65ZVscerU6eSsrKwTXabC+/btSwmPCLenpY1FWFgoJQRwOptRW3sVTqcLVqsNHo8XMTExiIyMgOb1IiwsDI2Nvnfcbs/3ghohJAhQZxyl7bPOAKSUQlEUWCwWyLIMk0Lw8ecNWPtGMbZ90QSbVYUsy7BYLFAUBYqiIDIygvzLpLvBGIvZv3//wC7zgBCLxfO7eQ+ZHn1sAUlO6gevpmPnzs+xa+dOEEJgNpugKBQHDhyA1RqCceMnoKnRCa9Xg6IomDN3DsaNHYO2LuePC0EwAj7dhu0FAZMkKdiXcw5KKU6cOIFd2z8F1zygqhmNrW44WzToXg7VLCEi1AQ5LBwaZzATCffNmIG+if3w7akiseqVlfjyy/zay5cv9+jSadDj8ZiFEKDUtxsEEgpPFWL9+g8QHx8Pl8uFVatWITExEXFxPVF0uhDrtn4Cs9mMy5cvIyNjIgACQgDDYJBlGfPmzcPx48dhNlvQ2tqC9evXY8yYMQCAgoICzJo1CyEhVni9XgwZkoLNmzeDcx4EYH/u51jy54/Ra8oDuJS7BQtnp+Pdt98M6jzrvjmozP4TJve4A+/XXEZ8QgKSkpN9IBMQzjnp+nGYECEAErANQghkRUZcXCzGjRuHhoZ6LFq0CGVlZSguLsYjjzyMzMxMMMZw+PBhUOoz8bamdf7cOSQlJWPkyJFYs+ZN1NXVBZ/V19fD6XTi/vsfQGFhIcrKzn9PJbMsocfEf8OEF1/AISUUQi+FpmnweDwwm80Qioz/SkhE1vCRaDywD9zPUwjpoEhXAAgccNqbL0dVVTX27t0LSZKwdu1aPP/880hMTMTKFSuw6A9/gKIoaGxsBGPcZ85+BIUQCI+IwNdff4UzZ76Dx+OBzWa75nIhIfB6vdi06SM4nc0YMGBAu6AohIAOiprda5FbX44rBXkg82ZAVVWoqgKAgBoGFpWXYbPTib31dXiV+e9Rhc8SfxAAPqsJgAFQSjB2bBqWLF0OWVZgGDr+vGYNLldWgjGG1F/+Es8tegFerwcQwODBg6EovqFl2WcN77//Ppqbm4P+HRsbG/T5YcOGoaCgAIFLUavVGowTgVgwY/a/o3evXoChQbVk4UD+l8hIz4BEKThjSE+fgKxPP4XbMDCNUowfNQoejxedpf6bu4DwWQ0hvt0zm83ISB+PsWljQGUZO3fuQvbqPyIzMxO1tbXIO5SHRYsWY9DA/lDVa/4uBAdAoKoqNm7ciMGDB38v9QGAyWRCQkJCO5cYPnw43G4XCJEghEByUhK2bN0afOfw4a9xhn6DyY+mYddrh5AVOh2zfvObduO3NLf4s9Gt3AgJASEAAl86U1UFNlsIZFlCS0sLJImgouIiamtrIEkSdF1HU2M9XnppOTZt2gTGGByOGDgcDhQWFmLx4sXYsWMHDMOAruvf4/26roMxhiNHjuCZZ57ByZMnYbdHITo6GiaTGVu3bcOzzz6L0tJSMMbg9XgR2SsCCak9EREXBrfbA8YYPB5PMKMQifjJJbn1O0EB0W63OOMIDQ1F37794HJ7QWUFiYm9YbFYUFVdjSVLlmLo0KHIyJgIs9kEQCAmJgY5OTlQFAVTp06FpmmdEiFKKfbs2YN169Zh6tRfIykpCRIh0HQdISEhyM7Oxvjx45GUlIRwRxiu7HBhc3Eemip12H8VBkppMGv4Uizxg/BDg6A/EHQkMgFLGD9uLD5cvxGyTCGEAGcc/fsl4Pz5c5BlGZMmTUZNTRUuXrwIIRj+NXMKjh79EiaTqR2v70h0AEBVVVitVowek4YvcvfAMAxERkbi7rsn4/jxY7BYLACAhQsX4vcLfg/BAUIBW5gNQgjIstzJasStWUBnR1kAiImJRrQjEsQfKAKoXyMypM37BBK5FomFEHC53G0UFUEiZLPZgnOQIHskgVzeTqxWK0JDQzuNKe3sV9zCtfi13Cmuy+kJrinly3gCmqbBMAzk5eVhzJgx6NWrNwCB0tJSVFRUQNO8IITg8JFjUBQ5eLIjhMDtduNX99wNXdfR2tqKkydPYNiw4ZAkCYah40heHgzDgKZpEEIEWeWNNgzAjUnAjS2g699PBnYpPj4eq1evxuLFi9HY2IgePWIAAHl5eZg1axYWLFggamrqhN0eAVmWfZnGr7jVakNNbR2mT/8tqampIW+//TZGjx4DWZbR1NSIwsJCLFu2FKmpqT5iJl8D8B9eGBF+077Z4EL4Fs84x4WycnDGsXDhQly5cgX79+2D2+0CQJCWlobs7GxUVFwmCxYsICEWC7hof41PJQqXuxWzZs3G66+/jqKiIrhcLhiGDlVVMWfOHCxdugx///slfHfmPGJ7xCA8PLTTW6cfDQC5+f1E0FU0TUNdXT3Ony8HIcDZc2fF7NmzsWLFShIAiRCI/PyjWPvee61FRadq/Re2oiP7JIQIXdfDzRZLZO7eLyBRiQgAMpVRXl4mdu3aDdUUQjRNBzMMyHJvhIRYboMFoC0TvP75XJIkVFfXorjkDGRZQnS0g2Wv+iPN/SIXmz/ZZng9HgghYLfbjaeefNI8cGD/kpKSkpEAjE7m1gEoK1asOLDg8ccyPlz/kUfXdZlzDofDgSWLF8nFRUXY/Mk2w+l0yhWXLsPtdmPYsF+Ac4FOShDt6PgPAoBSygBIQnCiKoovkXQYiFKK0tKzqKqugcmkIjY2Vnv8sUfUlJTB+Rs2/I3fP2f2uMCZQFEU+YUXnj84ZcqUeMYY8xdYOorCOefz589PSk1NPTTvd3MnBPgCpRQPPHD/kYcffojNnvXbCX95611mt9ulxqYmcvyrAowYnhq8GG0bEBVFAffpLSilossAMMaoqqpQFBWni0uRNGhAu/zKOce5cxdQe6UOiqKgubkZLy5boo4YMfzYtOnTQoYOGdrniSeeOAhA+Og0SGZmZkJcXFw884fvjvcQgZJgdHR07Lhx45THH3/sQMC/heDIzLzX0adPb8eDDz548H9ef3X8tOkzyIgRI0RDQz0pKfkO8Qm9EdrmgOXxeHDmzHmEhFhBKSWtra3mLl+IpKenF/fr1z82PX2iPa7nHUhKGkhCLOagqWmajqLiUsiyguZmJ7755qT7s0+3Vm7ZssVISEgY1MGL2lWYblay6kpFJz09/XTfxH7xU6dmWaOjo4nL5SJ9ExMQEx0FxjgoleB0NqO49KxoaqwXu3bubGxqqr+0ffv2oV2uDM2cOfPL0pLS0Rs++thTWVllBny5nwRJDtCjR6z+wQfvKZ/kbK6prKyMFEJQzrmQJEliHRK15JeuFmw7608IIZqmaSaTyTRjxvRjlVVXRq1Z8xfv1at1pgAXIYQAAqCyjNBQm2fGtF+bH3zowYPLXnwxvcsWwBgzKioqLu3evbv8r2/9NeP1N9awqGgHNXTdd/zkHKE2m7HwmadlScLpV199VY6Pj+8vf5+H3pZPejjn/OLFixU5OTnlG/62MeOd995nFksI5ZxBCIGQECtOnfoWSxcvQnZ29qG7Ro3qHxMTE9vZBnQKAOecSZJEL1y4cO6NN96obmhouotIROXsWs5VFAWqqp6cODHdPXPmzLE/pCL7Y8UfSGlpacnZd95+t+5qfcOYQKwQgsBkMkHXtRaHI6rghRcWD4yICO8hhOD+ynTXXCAwCQCjZ8+e9U6n0xo4EFFKuWEYNDc3tyQtLW241+v1mgInnZ9IAuV6t9td43A4bG1cRXDOyZ133nn5+PHjAzus5daqw90fSnYD0A1ANwDdAHQD0A1ANwDdAHQD0A3A/zv5P6hB6k8ayOXYAAAAAElFTkSuQmCC" alt="RC-1 Logo" />
+      <span>RC-1 COCKPIT</span>
+    </div>
+    <div class="menu-actions">
+      <button id="btnMenuCrash" class="icon-btn danger-dot hidden" title="Crash Log" aria-label="Crash Log">
+        <svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
+      </button>
+      <button id="btnMenuWifi" class="icon-btn" title="Home Wi-Fi Setup" aria-label="Home Wi-Fi Setup">
+        <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="menu-grid">
+    <button id="btnPickFpv" class="mode-btn fpv" type="button">
+      <span class="mode-icon">
+        <svg viewBox="0 0 24 24">
+          <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/>
+          <circle cx="12" cy="13" r="3.5"/>
+        </svg>
+      </span>
+      <span class="mode-title">FPV Mode</span>
+      <span class="mode-sub">Camera &middot; BLE</span>
+    </button>
+
+    <button id="btnPickLr" class="mode-btn lr" type="button">
+      <span class="mode-icon">
+        <svg viewBox="0 0 24 24">
+          <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+          <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+          <circle cx="12" cy="20" r="1.2" fill="currentColor"/>
+        </svg>
+      </span>
+      <span class="mode-title">Long Range</span>
+      <span class="mode-sub">Wi-Fi Direct</span>
+    </button>
+
+    <button id="btnPickOnline" class="mode-btn online" type="button">
+      <span class="mode-icon">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M3.6 9h16.8M3.6 15h16.8"/>
+          <path d="M12 3a13.5 13.5 0 0 1 3.6 9A13.5 13.5 0 0 1 12 21a13.5 13.5 0 0 1-3.6-9A13.5 13.5 0 0 1 12 3Z"/>
+        </svg>
+      </span>
+      <span class="mode-title">Online Mode</span>
+      <span class="mode-sub">Internet &middot; Cam</span>
+    </button>
+  </main>
+
+  <footer class="menu-foot">Select Drive Mode</footer>
+</section>
+
+<!-- ==================== 2. ONLINE MODE CONNECT SCREEN ==================== -->
+<section id="screenOnlineSetup" class="hidden">
+  <button id="btnSetupBack" class="icon-btn setup-back" aria-label="Back to Menu">
+    <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+
+  <div class="setup-card">
+    <div class="setup-head">
+      <div class="setup-badge">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 1 3.6 9A13.5 13.5 0 0 1 12 21"/></svg>
+      </div>
+      <div>
+        <h2>Online Mode</h2>
+        <p>Enter your tunnel URL and access PIN</p>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="inpOnlineUrl">Server URL</label>
+        <input id="inpOnlineUrl" type="url" placeholder="https://....trycloudflare.com" autocomplete="off" spellcheck="false" />
+      </div>
+      <div class="field">
+        <label for="inpOnlinePin">PIN</label>
+        <input id="inpOnlinePin" type="text" placeholder="1234" autocomplete="off" />
+      </div>
+    </div>
+
+    <button id="btnOnlineGo" class="primary-btn" type="button">Connect</button>
+    <div id="onlineSetupErr" class="setup-err"></div>
+  </div>
+</section>
+
+<!-- ==================== 3. MATTE DRIVING COCKPIT ==================== -->
+<section id="screenCockpit" class="hidden layout-fpv">
+  <div id="matteDeckFrame"></div>
+
+  <div id="videoLayer">
+    <canvas id="videoCanvas"></canvas>
+    <div id="videoPlaceholder">
+      <div class="pulse-ring">
+        <svg viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+      </div>
+      <span id="videoWaitTxt">Waiting for camera</span>
+    </div>
+  </div>
+
+  <div id="lrBackdrop" class="hidden">
+    <div class="lr-hub">
+      <div class="lr-tag">Long Range &middot; Wi-Fi Direct</div>
+      <div class="lr-meters">
+        <div class="lr-col">
+          <div class="lr-bar"><div id="lrFillL" class="lr-fill"></div></div>
+          <div id="lrValL" class="lr-val">0%</div>
+          <div class="lr-lbl">LEFT</div>
+        </div>
+        <div class="lr-col">
+          <div class="lr-bar"><div id="lrFillR" class="lr-fill"></div></div>
+          <div id="lrValR" class="lr-val">0%</div>
+          <div class="lr-lbl">RIGHT</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-vignette"></div>
+
+  <header class="hud-top">
+    <div class="hud-left">
+      <button id="btnBackMenu" class="icon-btn" title="Back to Menu" aria-label="Back to Menu">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+
+      <button id="btnStatusPill" class="status-pill" type="button">
+        <span id="carDot" class="dot"></span>
+        <span id="carTxt">Connect Car</span>
+        <span id="vidSep" class="pill-sep hidden"></span>
+        <span id="vidDot" class="dot hidden"></span>
+        <span id="vidTxt" class="hidden">Cam</span>
+        <span class="pill-sep"></span>
+        <span id="batBadge" class="bat-badge" title="Battery Voltage">
+          <svg viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/></svg>
+          <span id="batTxt">--</span>
+        </span>
+      </button>
+    </div>
+
+    <div class="hud-right">
+      <button id="btnRecIndicator" class="rec-chip hidden" type="button">
+        <span class="dot red"></span>
+        <span>REC</span>
+      </button>
+      <button id="btnCycleView" class="view-chip hidden" title="Switch Live View Size" type="button">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        <span id="lblViewChip">FPV</span>
+      </button>
+      <button id="btnOpenChat" class="icon-btn" style="position:relative;" title="OLED Chat" aria-label="OLED Chat" type="button">
+        <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span id="chatActiveDot" class="chat-dot-ind hidden"></span>
+      </button>
+      <button id="btnOpenOled" class="icon-btn" title="OLED Studio" aria-label="OLED Studio" type="button">
+        <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/></svg>
+      </button>
+      <button id="btnOpenSettings" class="icon-btn" title="Settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating Quick OLED Chat Bar -->
+  <div id="chatFloatBar" class="hidden">
+    <input id="inpOledChat" type="text" maxlength="160" placeholder="Message for car OLED..." autocomplete="off" />
+    <button id="btnChatSend" class="chat-btn-sm send" type="button">Send</button>
+    <button id="btnChatClear" class="chat-btn-sm clr" type="button">Clear</button>
+    <button id="btnChatClose" class="chat-btn-sm" type="button">&times;</button>
+  </div>
+
+  <!-- Self-Centering 4-Way Pan/Tilt Gimbal Joystick -->
+  <div id="ptzFloat">
+    <div class="ptz-head">
+      <span id="ptzVal">90&deg;/90&deg;</span>
+      <button id="btnCtrCam" class="ptz-ctr" type="button">CTR</button>
+    </div>
+    <div id="ptzWell" class="ptz-well">
+      <div class="ptz-cross-h"></div>
+      <div class="ptz-cross-v"></div>
+      <span class="ptz-arr u">&#9650;</span>
+      <span class="ptz-arr d">&#9660;</span>
+      <span class="ptz-arr l">&#9664;</span>
+      <span class="ptz-arr r">&#9654;</span>
+      <div id="ptzKnob" class="ptz-knob"></div>
+    </div>
+  </div>
+
+  <!-- Left Drive Controller -->
+  <div id="ctrlLeft" class="ctrl-left">
+    <div id="wellThr" class="stick-well">
+      <div class="stick-track-v"></div>
+      <span class="stick-hint hint-top">FWD</span>
+      <span class="stick-hint hint-bot">REV</span>
+      <div id="capThr" class="stick-cap"></div>
+    </div>
+    <div id="padsThr" class="pad-col hidden">
+      <button id="btnFwd" class="pad-btn" type="button">FWD</button>
+      <button id="btnRev" class="pad-btn" type="button">REV</button>
+    </div>
+  </div>
+
+  <!-- Right Steering Controller -->
+  <div id="ctrlRight" class="ctrl-right">
+    <div id="wellStr" class="stick-well">
+      <div class="stick-track-h"></div>
+      <span class="stick-hint hint-left">L</span>
+      <span class="stick-hint hint-right">R</span>
+      <div id="capStr" class="stick-cap"></div>
+    </div>
+    <div id="wheelWrap" class="wheel-wrap hidden">
+      <div id="wheelRing" class="wheel-ring">
+        <div class="wheel-hub">STR</div>
+      </div>
+    </div>
+    <div id="gyroBox" class="gyro-box hidden">
+      <span style="font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--muted);">TILT STEER</span>
+      <div class="gyro-track"><div id="gyroInd" class="gyro-ind"></div></div>
+      <button id="btnGyroZero" class="gyro-btn" type="button">Zero Tilt</button>
+    </div>
+    <div id="padsStr" class="pad-row hidden">
+      <button id="btnLeft" class="pad-btn" type="button">L</button>
+      <button id="btnRight" class="pad-btn" type="button">R</button>
+    </div>
+  </div>
+
+  <div class="bottom-dock">
+    <button id="btnLights" class="dock-btn lights" type="button">
+      <svg viewBox="0 0 24 24"><path d="M9 6a6 6 0 0 0 0 12h2V6H9Z"/><path d="M15 8h5M15 12h6M15 16h5"/></svg>
+      <span id="lblLights">LIGHTS</span>
+    </button>
+    <button id="btnSmoke" class="dock-btn smoke" type="button">
+      <svg viewBox="0 0 24 24"><path d="M5 17h9a4 4 0 1 0-1-7.87A5.5 5.5 0 0 0 2.5 11.5"/><path d="M8 21h7"/></svg>
+      <span>SMOKE</span>
+    </button>
+    <button id="btnStop" class="dock-btn stop" type="button">STOP</button>
+  </div>
+</section>
+
+<!-- ==================== SLIDE-OVER SETTINGS DRAWER ==================== -->
+<div id="drawerBackdrop" class="backdrop"></div>
+<aside id="drawerSettings">
+  <div class="drawer-head">
+    <h3>Cockpit Settings</h3>
+    <button id="btnCloseSettings" class="icon-btn" style="width:34px;height:34px;" aria-label="Close">
+      <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <div id="secViewLayout">
+    <div class="sec-label">Live View Layout</div>
+    <div class="seg-group cols-3">
+      <button class="seg-btn view-opt active" data-view="fpv" type="button">FPV Full</button>
+      <button class="seg-btn view-opt" data-view="deck" type="button">Deck</button>
+      <button class="seg-btn view-opt" data-view="mini" type="button">Mini</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="sec-label">Drive Style</div>
+    <div class="seg-group">
+      <button class="seg-btn style-opt active" data-style="sticks" type="button">Sticks</button>
+      <button class="seg-btn style-opt" data-style="wheel" type="button">Wheel</button>
+      <button class="seg-btn style-opt" data-style="gyro" type="button">Gyro</button>
+      <button class="seg-btn style-opt" data-style="pads" type="button">Pads</button>
+    </div>
+  </div>
+
+  <div id="secCamTools">
+    <div class="sec-label">Camera Tools</div>
+    <div class="action-grid">
+      <button id="btnSnap" class="mini-btn" type="button">Snapshot</button>
+      <button id="btnRec" class="mini-btn" type="button">Record</button>
+      <button id="btnFitToggle" class="mini-btn" type="button">FPV: Fill</button>
+      <button id="btnWakeCam" class="mini-btn" type="button">Wake Cam</button>
+      <button id="btnEditOnline" class="mini-btn accent hidden" style="grid-column:span 2;" type="button">Edit Online URL &amp; PIN</button>
+    </div>
+  </div>
+
+  <div>
+    <div class="sec-label">Tuning</div>
+    <div class="range-row">
+      <span>Max Speed <strong id="lblSpeed">75%</strong></span>
+      <input id="rngSpeed" type="range" min="30" max="100" step="5" value="75" />
+    </div>
+    <div class="range-row">
+      <span>Steer Gain <strong id="lblSteer">100%</strong></span>
+      <input id="rngSteer" type="range" min="40" max="100" step="5" value="100" />
+    </div>
+    <div class="range-row">
+      <span>Gimbal Speed <strong id="lblPtzSpd">85&deg;/s</strong></span>
+      <input id="rngPtzSpd" type="range" min="35" max="150" step="5" value="85" />
+    </div>
+    <div class="range-row" id="rowHudAlpha">
+      <span>HUD Opacity <strong id="lblAlpha">82%</strong></span>
+      <input id="rngAlpha" type="range" min="40" max="100" step="2" value="82" />
+    </div>
+    <div class="toggle-list">
+      <label class="chk-pill"><span>Swap Hands</span><input id="chkSwap" type="checkbox" /></label>
+      <label class="chk-pill"><span>Haptics</span><input id="chkHap" type="checkbox" checked /></label>
+      <label class="chk-pill"><span>Inv Throttle</span><input id="chkInvT" type="checkbox" /></label>
+      <label class="chk-pill"><span>Inv Steer</span><input id="chkInvS" type="checkbox" /></label>
+      <label class="chk-pill"><span>Inv Pan</span><input id="chkInvPan" type="checkbox" /></label>
+      <label class="chk-pill"><span>Inv Tilt</span><input id="chkInvTilt" type="checkbox" /></label>
+      <label class="chk-pill" id="rowMirror"><span>Mirror Cam</span><input id="chkMir" type="checkbox" /></label>
+      <label class="chk-pill" id="rowBoost"><span>Night Boost</span><input id="chkBoost" type="checkbox" /></label>
+    </div>
+  </div>
+
+  <div>
+    <div class="sec-label">Car Network</div>
+    <button id="btnDrawerWifi" class="mini-btn accent" style="width:100%;" type="button">Home Wi-Fi &amp; PIN Setup</button>
+  </div>
+</aside>
+
+<!-- ==================== HOME WI-FI SETUP MODAL ==================== -->
+<div id="modalWifi" class="modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>Home Wi-Fi Setup (2.4 GHz)</h3>
+      <button id="btnCloseWifi" class="icon-btn" style="width:32px;height:32px;" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="wifiStatusBox" class="wifi-status-box">Connect locally via BLE or RC-Car-ESP32 Wi-Fi, then tap Check Status or Save.</div>
+    <div class="modal-grid">
+      <div class="field">
+        <label for="inpWifiSsid">Home Wi-Fi SSID</label>
+        <input id="inpWifiSsid" type="text" placeholder="2.4 GHz Network" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="inpWifiPass">Wi-Fi Password</label>
+        <input id="inpWifiPass" type="password" placeholder="Password" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="inpCarId">Car ID</label>
+        <input id="inpCarId" type="text" value="rc1-car" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="inpCarPin">Access PIN</label>
+        <input id="inpCarPin" type="text" value="1234" autocomplete="off" />
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button id="btnWifiStatus" class="mini-btn" style="flex:1;height:42px;" type="button">Check Status</button>
+      <button id="btnWifiSave" class="primary-btn" style="flex:1.4;height:42px;" type="button">Save to ESP32</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== OLED STUDIO MODAL ==================== -->
+<div id="modalOled" class="modal">
+  <div class="modal-card studio-card">
+    <div class="modal-head">
+      <h3>OLED Studio (128&times;64)</h3>
+      <button id="btnCloseOled" class="icon-btn" style="width:32px;height:32px;" aria-label="Close" type="button">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="seg-group cols-3">
+      <button class="seg-btn oled-tab active" data-tab="presets" type="button">Presets &amp; Saved</button>
+      <button class="seg-btn oled-tab" data-tab="draw" type="button">Pixel Animator</button>
+      <button class="seg-btn oled-tab" data-tab="conv" type="button">Video / GIF</button>
+    </div>
+
+    <div class="studio-body">
+      <!-- Tab 1: Presets & Saved -->
+      <div id="tabOledPresets">
+        <div class="sec-label">Built-In Animations (Tap to Activate)</div>
+        <div id="presetGrid" class="preset-grid"></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin:10px 0 5px;">
+          <span id="oledStorageTxt" class="sec-label" style="margin:0;">SAVED ON ESP32 (--)</span>
+          <button id="btnOledRefresh" class="tool-chip" type="button">Refresh</button>
+        </div>
+        <div class="stor-track"><div id="oledStorFill" class="stor-fill"></div></div>
+        <div id="customSlotList" class="slot-list"></div>
+      </div>
+
+      <!-- Tab 2: Pixel Animator -->
+      <div id="tabOledDraw" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="oled-screen-box">
+          <canvas id="pxCanvas" class="oled-canvas" width="128" height="64"></canvas>
+        </div>
+        <div class="studio-tools">
+          <button id="btnToolDraw" class="tool-chip active" type="button">Draw</button>
+          <button id="btnToolErase" class="tool-chip" type="button">Erase</button>
+          <button id="btnBrushSz" class="tool-chip" type="button">Brush: 2px</button>
+          <button id="btnMirrorX" class="tool-chip" type="button">Mirror X</button>
+          <button id="btnPxInvert" class="tool-chip" type="button">Invert</button>
+          <button id="btnPxClear" class="tool-chip" type="button">Clear</button>
+        </div>
+        <div class="studio-tools" style="justify-content:space-between;">
+          <div class="studio-tools">
+            <button id="btnPxPrev" class="tool-chip" type="button">&lt;</button>
+            <span id="lblPxFrame" style="font-size:11px;font-weight:700;padding:0 4px;">1 / 1</span>
+            <button id="btnPxNext" class="tool-chip" type="button">&gt;</button>
+            <button id="btnPxAdd" class="tool-chip" type="button">+ Frame</button>
+            <button id="btnPxDup" class="tool-chip" type="button">Dup</button>
+            <button id="btnPxDel" class="tool-chip" type="button">Del</button>
+            <button id="btnPxPlay" class="tool-chip" type="button">Play</button>
+          </div>
+          <div class="conv-row">
+            <span style="font-size:11px;">FPS <strong id="lblPxFps">8</strong></span>
+            <input id="rngPxFps" type="range" min="1" max="15" value="8" style="width:74px;accent-color:var(--blue);" />
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="inpPxSlot" type="text" maxlength="15" value="custom1" placeholder="Slot name" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--border);background:#090b10;color:var(--text);font-size:12px;" />
+          <button id="btnPxUpload" class="primary-btn" style="height:36px;padding:0 16px;" type="button">Upload to Car</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Video / GIF Converter -->
+      <div id="tabOledConv" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+        <input id="inpMediaFile" type="file" accept="video/*,image/gif,image/*" class="hidden" />
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="btnPickMedia" class="mini-btn accent" style="flex:1;height:36px;" type="button">Pick Video / GIF / Image</button>
+          <button id="btnConvPlay" class="tool-chip" style="height:36px;" type="button">Play Preview</button>
+          <span id="lblConvCount" style="font-size:11px;color:var(--muted);min-width:68px;text-align:right;">0 frames</span>
+        </div>
+        <div class="oled-screen-box">
+          <canvas id="convPreview" class="oled-canvas" width="128" height="64"></canvas>
+        </div>
+        <div class="conv-grid">
+          <div class="conv-row"><span>Start <strong id="lblConvStart">0.0s</strong></span><input id="rngConvStart" type="range" min="0" max="30" step="0.5" value="0" /></div>
+          <div class="conv-row"><span>Dur <strong id="lblConvDur">3.0s</strong></span><input id="rngConvDur" type="range" min="1" max="8" step="0.5" value="3" /></div>
+          <div class="conv-row"><span>FPS <strong id="lblConvFps">8</strong></span><input id="rngConvFps" type="range" min="4" max="12" step="1" value="8" /></div>
+          <div class="conv-row"><span>Bright <strong id="lblConvBri">0</strong></span><input id="rngConvBri" type="range" min="-80" max="80" step="5" value="0" /></div>
+          <div class="conv-row"><span>Contrast <strong id="lblConvCon">20</strong></span><input id="rngConvCon" type="range" min="-50" max="100" step="5" value="20" /></div>
+          <div class="conv-row" id="rowConvThresh"><span>Thresh <strong id="lblConvThr">128</strong></span><input id="rngConvThr" type="range" min="40" max="220" step="4" value="128" /></div>
+        </div>
+        <div class="studio-tools">
+          <button id="btnConvMode" class="tool-chip active" type="button">Mode: Floyd-Steinberg Dither</button>
+          <button id="btnConvFit" class="tool-chip" type="button">Crop: Fill</button>
+          <button id="btnConvInv" class="tool-chip" type="button">Invert</button>
+          <button id="btnConvExtract" class="tool-chip" type="button">Re-Process</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="inpConvSlot" type="text" maxlength="15" value="clip1" placeholder="Slot name" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--border);background:#090b10;color:var(--text);font-size:12px;" />
+          <button id="btnConvUpload" class="primary-btn" style="height:36px;padding:0 16px;" type="button">Upload to Car</button>
+        </div>
+      </div>
+
+      <div id="oledUploadProgBox" class="hidden" style="display:flex;flex-direction:column;gap:4px;">
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:#bae6fd;">
+          <span id="lblUploadMsg">Uploading...</span>
+          <span id="lblUploadPct">0%</span>
+        </div>
+        <div class="prog-track"><div id="oledProgFill" class="prog-fill"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== CRASH LOG MODAL ==================== -->
+<div id="modalCrash" class="modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>Last Crash Log</h3>
+      <button id="btnCloseCrash" class="icon-btn" style="width:32px;height:32px;" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <pre id="crashPre" class="crash-pre"></pre>
+    <div class="modal-foot" style="margin-top:12px;">
+      <button id="btnCrashClear" class="mini-btn" style="flex:1;height:40px;" type="button">Clear</button>
+      <button id="btnCrashCopy" class="primary-btn" style="flex:1;height:40px;" type="button">Copy</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const nativeBridge = window.AndroidBridge || null;
+
+  function browserCarBase() {
+    if (typeof location === 'undefined') return 'http://192.168.4.1';
+    const proto = String(location.protocol || '');
+    const host = String(location.hostname || '');
+    if (proto.startsWith('http') && host && !/trycloudflare\.com|127\.0\.0\.1|localhost/i.test(host)) {
+      return location.origin;
+    }
+    return 'http://192.168.4.1';
+  }
+
+  // Prefill Online URL / PIN when opened via HTTPS tunnel (e.g., iPhone Safari / PWA)
+  try {
+    const uo = new URL(location.href);
+    const qPin = uo.searchParams.get('pin');
+    const qUrl = uo.searchParams.get('url');
+    const host = String(location.hostname || '');
+    const isRemoteHost = /^https?:/i.test(location.protocol) && host && !/^(192\.168\.4\.1|127\.0\.0\.1|localhost)$/i.test(host);
+    if (qUrl) cfg.onlineUrl = qUrl.replace(/\/+$/, '');
+    else if (isRemoteHost && (!cfg.onlineUrl || /trycloudflare\.com$/i.test(host))) cfg.onlineUrl = location.origin;
+    if (qPin) cfg.onlinePin = qPin;
+  } catch (_) {}
+
+  const CFG_KEY = 'rc1_cockpit_v5';
+  const cfg = Object.assign({
+    view: 'fpv',
+    style: 'sticks',
+    speed: 75,
+    steer: 100,
+    ptzSpeed: 85,
+    hudAlpha: 82,
+    swap: false,
+    haptic: true,
+    invT: false,
+    invS: false,
+    invPan: false,
+    invTilt: false,
+    mirrored: false,
+    lowLight: false,
+    fitMode: false,
+    onlineUrl: '',
+    onlinePin: '1234',
+    wifiSsid: '',
+    carId: 'rc1-car',
+    carPin: '1234'
+  }, (() => {
+    try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (_) { return {}; }
+  })());
+
+  function saveCfg() {
+    try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (_) {}
+  }
+
+  let currentScreen = 'menu';
+  const state = { x: 0, y: 0, smoke: false, lights: 0, pan: 90, tilt: 90 };
+  const link = { connected: false, mode: 'none', label: 'Connect Car', espOnline: false, camLive: false, fps: 0 };
+  const videoSize = { w: 640, h: 480 };
+
+  let toastTimer = null;
+  function showToast(msg, ms = 2200) {
+    const el = $('toast');
+    el.textContent = String(msg || '');
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+  window.showToast = showToast;
+
+  function tick(ms = 12) {
+    if (cfg.haptic && navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch (_) {}
+    }
+  }
+
+  function showScreen(name) {
+    $('screenMenu').classList.toggle('hidden', name !== 'menu');
+    $('screenOnlineSetup').classList.toggle('hidden', name !== 'online_setup');
+    $('screenCockpit').classList.toggle('hidden', name !== 'cockpit');
+  }
+
+  function syncVideoBoxSize() {
+    const vl = $('videoLayer');
+    const hasCam = (currentScreen === 'fpv' || currentScreen === 'online');
+    if (!hasCam || cfg.view === 'fpv') {
+      vl.style.top = '';
+      vl.style.bottom = '';
+      vl.style.width = '';
+      vl.style.height = '';
+      return;
+    }
+
+    const vw = window.innerWidth || 800;
+    const vh = window.innerHeight || 400;
+    const ar = (videoSize.w > 0 && videoSize.h > 0) ? (videoSize.w / videoSize.h) : (4 / 3);
+
+    if (cfg.view === 'deck') {
+      const topPad = 56;
+      const botPad = 64;
+      const availH = Math.max(120, vh - topPad - botPad);
+      const availW = Math.max(160, Math.min(vw * 0.54, 480));
+      let boxH = availH;
+      let boxW = boxH * ar;
+      if (boxW > availW) {
+        boxW = availW;
+        boxH = boxW / ar;
+      }
+      const topPx = topPad + Math.round((availH - boxH) / 2);
+      vl.style.top = topPx + 'px';
+      vl.style.bottom = 'auto';
+      vl.style.width = Math.round(boxW) + 'px';
+      vl.style.height = Math.round(boxH) + 'px';
+    } else if (cfg.view === 'mini') {
+      const maxH = Math.max(102, Math.min(vh * 0.34, 166));
+      const maxW = Math.max(140, Math.min(vw * 0.36, 280));
+      let boxH = maxH;
+      let boxW = boxH * ar;
+      if (boxW > maxW) {
+        boxW = maxW;
+        boxH = boxW / ar;
+      }
+      vl.style.top = '';
+      vl.style.bottom = 'auto';
+      vl.style.width = Math.round(boxW) + 'px';
+      vl.style.height = Math.round(boxH) + 'px';
+    }
+  }
+
+  function applyCockpitLayout() {
+    const sc = $('screenCockpit');
+    const hasCam = (currentScreen === 'fpv' || currentScreen === 'online');
+    sc.classList.remove('layout-fpv', 'layout-deck', 'layout-mini', 'mode-nocam');
+    if (!hasCam) {
+      sc.classList.add('mode-nocam');
+    } else {
+      const v = (cfg.view === 'deck' || cfg.view === 'mini') ? cfg.view : 'fpv';
+      sc.classList.add('layout-' + v);
+      $('lblViewChip').textContent = v.toUpperCase();
+    }
+    document.documentElement.style.setProperty('--hud-alpha', (cfg.hudAlpha / 100).toFixed(2));
+    syncVideoBoxSize();
+  }
+
+  function enterMode(mode) {
+    stopAllLoops();
+    resetDriveInputs();
+    stopPtzStick();
+    currentScreen = mode;
+
+    const hasCam = (mode === 'fpv' || mode === 'online');
+    $('videoLayer').classList.toggle('hidden', !hasCam);
+    $('lrBackdrop').classList.toggle('hidden', hasCam);
+    $('secViewLayout').classList.toggle('hidden', !hasCam);
+    $('secCamTools').classList.toggle('hidden', !hasCam);
+    $('btnCycleView').classList.toggle('hidden', !hasCam);
+    $('rowHudAlpha').classList.toggle('hidden', !hasCam);
+    $('rowMirror').classList.toggle('hidden', !hasCam);
+    $('rowBoost').classList.toggle('hidden', !hasCam);
+    $('btnWakeCam').classList.toggle('hidden', mode !== 'fpv');
+    $('btnEditOnline').classList.toggle('hidden', mode !== 'online');
+
+    $('vidSep').classList.toggle('hidden', !hasCam);
+    $('vidDot').classList.toggle('hidden', !hasCam);
+    $('vidTxt').classList.toggle('hidden', !hasCam);
+
+    link.connected = false;
+    link.espOnline = false;
+    link.camLive = false;
+    link.fps = 0;
+
+    clearCanvas();
+    $('videoPlaceholder').classList.remove('hidden');
+    $('videoWaitTxt').textContent = mode === 'online' ? 'Connecting video stream...' : 'Waiting for GX_W3666 Wi-Fi';
+
+    applyCockpitLayout();
+    showScreen('cockpit');
+    requestAnimationFrame(syncVideoBoxSize);
+
+    if (nativeBridge && nativeBridge.setAppMode) {
+      try { nativeBridge.setAppMode(mode); } catch (_) {}
+    }
+    if (nativeBridge && nativeBridge.setImmersive) {
+      try { nativeBridge.setImmersive(); } catch (_) {}
+    }
+
+    if (mode === 'fpv') {
+      link.label = 'Connect Car';
+      renderStatusPill();
+      startVideoLoop('fpv');
+      startLocalStatusPoll();
+    } else if (mode === 'wifi_lr') {
+      link.label = 'Checking Wi-Fi...';
+      renderStatusPill();
+      if (!nativeBridge) {
+        probeBrowserWifiCar();
+        startBrowserWifiStatusPoll();
+      }
+    } else if (mode === 'online') {
+      link.label = 'Car Offline';
+      renderStatusPill();
+      startVideoLoop('online');
+      startOnlineHealthPoll();
+    }
+
+    startCmdHeartbeat();
+  }
+
+  function returnToMenu() {
+    closeDrawer();
+    closeModals();
+    stopRecordingIfActive();
+    resetDriveInputs();
+    stopPtzStick();
+    pushCommand(true, false);
+    stopAllLoops();
+    currentScreen = 'menu';
+    showScreen('menu');
+    if (nativeBridge && nativeBridge.setAppMode) {
+      try { nativeBridge.setAppMode('menu'); } catch (_) {}
+    }
+  }
+
+  window.goBackToMenu = function () {
+    if ($('modalWifi').classList.contains('open') || $('modalCrash').classList.contains('open') || $('modalOled').classList.contains('open')) {
+      closeModals();
+      return true;
+    }
+    if (!$('chatFloatBar').classList.contains('hidden')) {
+      $('chatFloatBar').classList.add('hidden');
+      return true;
+    }
+    if ($('drawerSettings').classList.contains('open')) {
+      closeDrawer();
+      return true;
+    }
+    if (currentScreen !== 'menu') {
+      returnToMenu();
+      return true;
+    }
+    return false;
+  };
+
+  window.onNativeTransport = function (connected, mode, label) {
+    if (currentScreen === 'online') return;
+    link.connected = !!connected;
+    link.mode = String(mode || 'none');
+    link.label = String(label || (connected ? 'Connected' : 'Connect Car'));
+    renderStatusPill();
+    if (connected && nativeBridge && nativeBridge.listOledAnims) {
+      setTimeout(() => { try { nativeBridge.listOledAnims(); } catch (_) {} }, 350);
+    }
+  };
+
+  function updateBatteryUI(batPct, batV) {
+    const badge = $('batBadge');
+    const txt = $('batTxt');
+    badge.classList.remove('hi', 'mid', 'low');
+    const v = Number(batV || 0);
+    if (!Number.isFinite(v) || v < 2.0) {
+      txt.textContent = '--';
+      badge.title = 'Battery divider unconnected';
+      return;
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(Number(batPct || 0))));
+    txt.textContent = pct + '%';
+    badge.title = `${v.toFixed(2)}V`;
+    if (pct > 50) badge.classList.add('hi');
+    else if (pct > 20) badge.classList.add('mid');
+    else badge.classList.add('low');
+  }
+
+  window.onNativeTelemetry = function (leftPct, rightPct, smokeOn, batPct, batV) {
+    updateMotorMeters(leftPct, rightPct);
+    if (typeof smokeOn === 'boolean' && state.smoke !== smokeOn) {
+      state.smoke = smokeOn;
+      $('btnSmoke').classList.toggle('on', state.smoke);
+    }
+    if (typeof batV !== 'undefined') {
+      updateBatteryUI(batPct, batV);
+    }
+  };
+
+  window.onNativeWifiStatus = function (jsonStr) {
+    try {
+      const d = JSON.parse(jsonStr);
+      const ip = d.ip || d.sta_ip || 'none';
+      const ssid = d.ssid || d.sta_ssid || '(unset)';
+      const mqtt = (d.mqtt || d.mqtt_connected) ? 'MQTT Online' : 'MQTT Offline';
+      $('wifiStatusBox').textContent = `SSID: ${ssid} | IP: ${ip} | ${mqtt}`;
+    } catch (_) {
+      $('wifiStatusBox').textContent = String(jsonStr || 'No response');
+    }
+  };
+
+  function renderStatusPill() {
+    const pill = $('btnStatusPill');
+    const cDot = $('carDot');
+    const cTxt = $('carTxt');
+    const vDot = $('vidDot');
+    const vTxt = $('vidTxt');
+
+    pill.classList.remove('live', 'busy');
+    cDot.className = 'dot';
+    vDot.className = 'dot' + ((currentScreen === 'fpv' || currentScreen === 'online') ? '' : ' hidden');
+
+    if (currentScreen === 'online') {
+      if (link.espOnline) {
+        pill.classList.add('live');
+        cDot.classList.add('blue');
+        cTxt.textContent = 'Car Online';
+      } else {
+        cDot.classList.add('amber');
+        cTxt.textContent = 'Car Offline';
+      }
+      if (link.camLive) {
+        vDot.classList.add('green');
+        vTxt.textContent = link.fps > 0 ? `${Math.round(link.fps)} FPS` : 'Live';
+      } else {
+        vDot.classList.add('red');
+        vTxt.textContent = 'No Cam';
+      }
+    } else if (currentScreen === 'fpv') {
+      if (link.connected) {
+        pill.classList.add('live');
+        cDot.classList.add('green');
+        cTxt.textContent = link.label;
+      } else if (link.mode === 'scan') {
+        pill.classList.add('busy');
+        cDot.classList.add('amber');
+        cTxt.textContent = link.label;
+      } else {
+        cTxt.textContent = 'Connect Car';
+      }
+      if (link.camLive) {
+        vDot.classList.add('green');
+        vTxt.textContent = link.fps > 0 ? `${Math.round(link.fps)} FPS` : 'Live';
+      } else {
+        vTxt.textContent = 'No Cam';
+      }
+    } else if (currentScreen === 'wifi_lr') {
+      if (link.connected) {
+        pill.classList.add('live');
+        cDot.classList.add('green');
+        cTxt.textContent = 'Wi-Fi Ready';
+      } else {
+        cDot.classList.add('amber');
+        cTxt.textContent = 'Tap to Probe Wi-Fi';
+      }
+    }
+  }
+
+  function updateMotorMeters(l, r) {
+    const setBar = (fillId, valId, pct) => {
+      const clamped = Math.max(-100, Math.min(100, Math.round(pct || 0)));
+      const fill = $(fillId);
+      const half = Math.abs(clamped) * 0.5;
+      if (clamped >= 0) {
+        fill.style.bottom = '50%';
+        fill.style.height = half + '%';
+        fill.style.background = 'var(--emerald)';
+      } else {
+        fill.style.bottom = (50 - half) + '%';
+        fill.style.height = half + '%';
+        fill.style.background = 'var(--amber)';
+      }
+      $(valId).textContent = clamped + '%';
+    };
+    setBar('lrFillL', 'lrValL', l);
+    setBar('lrFillR', 'lrValR', r);
+  }
+
+  // ---------- Leak-Free Video Loop ----------
+  const canvas = $('videoCanvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  let videoLoopToken = 0;
+  let videoAbort = null;
+  let videoTimer = null;
+  let fpsCount = 0;
+  let fpsWindowStart = performance.now();
+
+  function clearCanvas() {
+    if (canvas.width > 0 && canvas.height > 0) {
+      ctx.fillStyle = '#06070a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  function drawBitmapToCanvas(bmp) {
+    const w = bmp.width || 640;
+    const h = bmp.height || 480;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    if (videoSize.w !== w || videoSize.h !== h) {
+      videoSize.w = w;
+      videoSize.h = h;
+      syncVideoBoxSize();
+    }
+    ctx.save();
+    ctx.filter = cfg.lowLight ? 'brightness(1.28) contrast(1.12) saturate(1.08)' : 'none';
+    if (cfg.mirrored) {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(bmp, 0, 0, w, h);
+    ctx.restore();
+  }
+
+  function decodeAndDraw(blob) {
+    if (typeof createImageBitmap === 'function') {
+      return createImageBitmap(blob).then(bmp => {
+        try { drawBitmapToCanvas(bmp); } finally { bmp.close(); }
+      });
+    }
+    return new Promise((resolve, reject) => {
+      const objUrl = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try { drawBitmapToCanvas(img); } finally { URL.revokeObjectURL(objUrl); }
+        resolve();
+      };
+      img.onerror = err => {
+        URL.revokeObjectURL(objUrl);
+        reject(err);
+      };
+      img.src = objUrl;
+    });
+  }
+
+  function startVideoLoop(mode) {
+    stopVideoLoop();
+    const token = ++videoLoopToken;
+    fpsCount = 0;
+    fpsWindowStart = performance.now();
+
+    const step = async () => {
+      if (token !== videoLoopToken) return;
+      const t0 = performance.now();
+      const ctrl = new AbortController();
+      videoAbort = ctrl;
+      const timeoutId = setTimeout(() => ctrl.abort(), 2400);
+
+      try {
+        const url = mode === 'online'
+          ? `${cfg.onlineUrl}/frame.jpg?pin=${encodeURIComponent(cfg.onlinePin)}`
+          : '/frame.jpg';
+        const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+        clearTimeout(timeoutId);
+        if (token !== videoLoopToken) return;
+
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        if (token !== videoLoopToken) return;
+        await decodeAndDraw(blob);
+
+        $('videoPlaceholder').classList.add('hidden');
+        link.camLive = true;
+        fpsCount++;
+        const now = performance.now();
+        if (now - fpsWindowStart >= 1000) {
+          link.fps = (fpsCount * 1000) / (now - fpsWindowStart);
+          fpsCount = 0;
+          fpsWindowStart = now;
+          renderStatusPill();
+        }
+        const minGap = mode === 'online' ? 65 : 38;
+        const wait = Math.max(8, minGap - (performance.now() - t0));
+        videoTimer = setTimeout(step, wait);
+      } catch (_) {
+        clearTimeout(timeoutId);
+        if (token !== videoLoopToken) return;
+        if (performance.now() - fpsWindowStart > 2800 && fpsCount === 0) {
+          link.camLive = false;
+          link.fps = 0;
+          renderStatusPill();
+        }
+        videoTimer = setTimeout(step, 550);
+      }
+    };
+    step();
+  }
+
+  function stopVideoLoop() {
+    videoLoopToken++;
+    clearTimeout(videoTimer);
+    videoTimer = null;
+    if (videoAbort) {
+      try { videoAbort.abort(); } catch (_) {}
+      videoAbort = null;
+    }
+  }
+
+  // ---------- Status / Health Polling ----------
+  let pollTimer = null;
+  let pollToken = 0;
+
+  function startLocalStatusPoll() {
+    stopPoll();
+    const token = ++pollToken;
+    const run = async () => {
+      if (token !== pollToken) return;
+      try {
+        const res = await fetch('/status', { cache: 'no-store' });
+        if (res.ok) {
+          const d = await res.json();
+          if (d && typeof d.connected === 'boolean') {
+            link.camLive = d.connected;
+            if (d.connected && d.fps) link.fps = d.fps;
+            renderStatusPill();
+          }
+        }
+      } catch (_) {}
+      if (token === pollToken) pollTimer = setTimeout(run, 1800);
+    };
+    run();
+  }
+
+  function startBrowserWifiStatusPoll() {
+    stopPoll();
+    const token = ++pollToken;
+    const run = async () => {
+      if (token !== pollToken) return;
+      try {
+        const res = await fetch(`${browserCarBase()}/status`, { cache: 'no-store' });
+        if (res.ok) {
+          const d = await res.json();
+          if (!link.connected) {
+            link.connected = true;
+            link.mode = 'wifi';
+            link.label = 'Wi-Fi Ready';
+            renderStatusPill();
+            refreshOledList();
+          }
+          if (d) {
+            updateMotorMeters(d.l || 0, d.r || 0);
+            if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+          }
+        }
+      } catch (_) {}
+      if (token === pollToken) pollTimer = setTimeout(run, 1800);
+    };
+    run();
+  }
+
+  async function probeBrowserWifiCar() {
+    try {
+      const res = await fetch(`${browserCarBase()}/status`, { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        link.connected = true;
+        link.mode = 'wifi';
+        link.label = 'Wi-Fi Ready';
+        renderStatusPill();
+        showToast('Connected via Wi-Fi (192.168.4.1)');
+        if (d) {
+          updateMotorMeters(d.l || 0, d.r || 0);
+          if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+        }
+        refreshOledList();
+        return;
+      }
+    } catch (_) {}
+    link.connected = false;
+    link.mode = 'none';
+    link.label = 'Tap to Probe Wi-Fi';
+    renderStatusPill();
+    showToast('Join RC-Car-ESP32 Wi-Fi first');
+  }
+
+  function startOnlineHealthPoll() {
+    stopPoll();
+    const token = ++pollToken;
+    const run = async () => {
+      if (token !== pollToken) return;
+      try {
+        const url = `${cfg.onlineUrl}/health?pin=${encodeURIComponent(cfg.onlinePin)}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (res.status === 401) {
+          showToast('Invalid PIN for Online Server', 2600);
+        } else if (res.ok) {
+          const d = await res.json();
+          link.espOnline = !!(d.esp32Online || (d.relay && d.relay.esp_online));
+          if (d.cameraOnline && d.cameraFps) link.fps = d.cameraFps;
+          if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+          renderStatusPill();
+        }
+      } catch (_) {}
+      if (token === pollToken) pollTimer = setTimeout(run, 2000);
+    };
+    run();
+  }
+
+  function stopPoll() {
+    pollToken++;
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+
+  // ---------- Command Dispatch ----------
+  let cmdTimer = null;
+  let lastCmdAt = 0;
+  let onlineCmdBusy = false;
+  let onlineCmdQueued = null;
+
+  function buildPacket(forceStop, forceCenter) {
+    const xRaw = forceStop ? 0 : (cfg.invS ? -state.x : state.x) * (cfg.steer / 100);
+    const yRaw = forceStop ? 0 : (cfg.invT ? -state.y : state.y);
+    const x = Math.max(-100, Math.min(100, Math.round(xRaw * 100)));
+    const y = Math.max(-100, Math.min(100, Math.round(yRaw * 100)));
+    const spd = Math.max(30, Math.min(100, Math.round(cfg.speed)));
+    const pan = Math.max(15, Math.min(165, Math.round(cfg.invPan ? (180 - state.pan) : state.pan)));
+    const tilt = Math.max(15, Math.min(165, Math.round(cfg.invTilt ? (180 - state.tilt) : state.tilt)));
+    const flags = (state.smoke ? 1 : 0) | (forceStop ? 2 : 0) | (forceCenter ? 4 : 0) | ((state.lights & 3) << 3);
+    return { x, y, spd, flags, pan, tilt };
+  }
+
+  let wifiCmdBusy = false;
+  let wifiCmdQueued = null;
+
+  function dispatchBrowserWifiCmd(pkt, urgent) {
+    if (urgent) wifiCmdQueued = null;
+    if (wifiCmdBusy && !urgent) {
+      wifiCmdQueued = pkt;
+      return;
+    }
+    wifiCmdBusy = true;
+    const stopAll = (pkt.flags & 2) !== 0;
+    const smoke = (pkt.flags & 1) !== 0 ? 1 : 0;
+    const center = (pkt.flags & 4) !== 0;
+    const lights = (pkt.flags >> 3) & 3;
+    const base = browserCarBase();
+    const url = stopAll
+      ? `${base}/stop`
+      : `${base}/cmd?x=${(pkt.x / 100).toFixed(2)}&y=${(pkt.y / 100).toFixed(2)}&spd=${pkt.spd}&smoke=${smoke}&lights=${lights}&pan=${pkt.pan}&tilt=${pkt.tilt}${center ? '&center=1' : ''}`;
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 900);
+    fetch(url, { cache: 'no-store', signal: ctrl.signal })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (d) {
+          if (!link.connected) {
+            link.connected = true;
+            link.mode = 'wifi';
+            link.label = 'Wi-Fi Ready';
+            renderStatusPill();
+          }
+          updateMotorMeters(d.l || 0, d.r || 0);
+          if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(tid);
+        wifiCmdBusy = false;
+        if (wifiCmdQueued) {
+          const next = wifiCmdQueued;
+          wifiCmdQueued = null;
+          dispatchBrowserWifiCmd(next, false);
+        }
+      });
+  }
+
+  function pushCommand(forceStop = false, forceCenter = false) {
+    if (currentScreen === 'menu' || currentScreen === 'online_setup') return;
+    const now = performance.now();
+    const minInterval = currentScreen === 'online' ? 85 : 35;
+    if (!forceStop && !forceCenter && (now - lastCmdAt) < minInterval) return;
+    lastCmdAt = now;
+
+    const pkt = buildPacket(forceStop, forceCenter);
+    if (currentScreen === 'online') {
+      dispatchOnlineCmd(pkt, forceStop || forceCenter);
+    } else if (nativeBridge && nativeBridge.sendCommand) {
+      try {
+        nativeBridge.sendCommand(pkt.x, pkt.y, pkt.spd, pkt.flags, pkt.pan, pkt.tilt);
+      } catch (_) {}
+    } else if (currentScreen === 'wifi_lr') {
+      dispatchBrowserWifiCmd(pkt, forceStop || forceCenter);
+    }
+  }
+
+  function dispatchOnlineCmd(pkt, urgent) {
+    if (!cfg.onlineUrl) return;
+    if (urgent) onlineCmdQueued = null;
+    if (onlineCmdBusy && !urgent) {
+      onlineCmdQueued = pkt;
+      return;
+    }
+    onlineCmdBusy = true;
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 1400);
+    const url = `${cfg.onlineUrl}/cmd?pin=${encodeURIComponent(cfg.onlinePin)}`;
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-RC-Pin': cfg.onlinePin },
+      body: JSON.stringify(pkt),
+      cache: 'no-store',
+      signal: ctrl.signal
+    }).then(r => r.ok ? r.json() : null).then(d => {
+      if (d) {
+        if (typeof d.esp_online === 'boolean' && link.espOnline !== d.esp_online) {
+          link.espOnline = d.esp_online;
+          renderStatusPill();
+        }
+        if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+      }
+    }).catch(() => {}).finally(() => {
+      clearTimeout(tid);
+      onlineCmdBusy = false;
+      if (onlineCmdQueued) {
+        const next = onlineCmdQueued;
+        onlineCmdQueued = null;
+        dispatchOnlineCmd(next, false);
+      }
+    });
+  }
+
+  function startCmdHeartbeat() {
+    clearInterval(cmdTimer);
+    cmdTimer = setInterval(() => {
+      if (state.x !== 0 || state.y !== 0) {
+        pushCommand(false, false);
+      }
+    }, currentScreen === 'online' ? 240 : 140);
+  }
+
+  function stopAllLoops() {
+    stopVideoLoop();
+    stopPoll();
+    stopPtzStick();
+    clearInterval(cmdTimer);
+    cmdTimer = null;
+    onlineCmdQueued = null;
+  }
+
+  // ---------- Snapshot & Recording ----------
+  let mediaRecorder = null;
+  let recChunks = [];
+
+  function takeSnapshot() {
+    if (!link.camLive || canvas.width === 0) {
+      showToast('No live video frame yet');
+      return;
+    }
+    try {
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const name = `RC1_${Date.now()}.jpg`;
+      if (nativeBridge && nativeBridge.saveMedia) {
+        nativeBridge.saveMedia(dataUrl, name, 'image/jpeg');
+      } else {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = name;
+        a.click();
+      }
+      tick(18);
+      showToast('Snapshot saved');
+    } catch (_) {
+      showToast('Snapshot failed');
+    }
+  }
+
+  function toggleRecording() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      stopRecordingIfActive();
+      return;
+    }
+    if (!link.camLive || !canvas.captureStream || typeof MediaRecorder === 'undefined') {
+      showToast('Recording unavailable');
+      return;
+    }
+    try {
+      recChunks = [];
+      const stream = canvas.captureStream(15);
+      const candidates = ['video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+      const mime = candidates.find(t => MediaRecorder.isTypeSupported(t)) || '';
+      const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+      const outMime = ext === 'mp4' ? 'video/mp4' : 'video/webm';
+      mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recChunks, { type: outMime });
+        const name = `RC1_${Date.now()}.${ext}`;
+        if (nativeBridge && nativeBridge.saveMedia) {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            if (typeof reader.result === 'string') {
+              nativeBridge.saveMedia(reader.result, name, outMime);
+            }
+          };
+          reader.readAsDataURL(blob);
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+        }
+        $('btnRecIndicator').classList.add('hidden');
+        $('btnRec').textContent = 'Record';
+      };
+      mediaRecorder.start();
+      $('btnRecIndicator').classList.remove('hidden');
+      $('btnRec').textContent = 'Stop Rec';
+      closeDrawer();
+      showToast('Recording started');
+    } catch (_) {
+      showToast('Could not start recording');
+    }
+  }
+
+  function stopRecordingIfActive() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      try { mediaRecorder.stop(); } catch (_) {}
+    }
+  }
+
+  // ---------- Drive Controls ----------
+  function bindAxisStick(well, cap, axis) {
+    let pid = null;
+    function update(cx, cy) {
+      const r = well.getBoundingClientRect();
+      const maxD = r.width * 0.34;
+      let val = axis === 'y'
+        ? -((cy - (r.top + r.height / 2)) / maxD)
+        : ((cx - (r.left + r.width / 2)) / maxD);
+      val = Math.max(-1, Math.min(1, val));
+      if (Math.abs(val) < 0.08) val = 0;
+      if (axis === 'y') {
+        state.y = val;
+        cap.style.transform = `translateY(${(-val * maxD).toFixed(1)}px)`;
+      } else {
+        state.x = val;
+        cap.style.transform = `translateX(${(val * maxD).toFixed(1)}px)`;
+      }
+      pushCommand(false, false);
+    }
+    function end(e) {
+      if (e && e.pointerId !== pid) return;
+      pid = null;
+      cap.classList.remove('active');
+      cap.style.transform = 'translate(0,0)';
+      if (axis === 'y') state.y = 0; else state.x = 0;
+      pushCommand(state.x === 0 && state.y === 0, false);
+    }
+    well.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      pid = e.pointerId;
+      try { well.setPointerCapture(pid); } catch (_) {}
+      cap.classList.add('active');
+      update(e.clientX, e.clientY);
+    });
+    well.addEventListener('pointermove', e => { if (e.pointerId === pid) update(e.clientX, e.clientY); });
+    well.addEventListener('pointerup', end);
+    well.addEventListener('pointercancel', end);
+    return () => end(null);
+  }
+
+  const resetThr = bindAxisStick($('wellThr'), $('capThr'), 'y');
+  const resetStr = bindAxisStick($('wellStr'), $('capStr'), 'x');
+
+  const wheelWrap = $('wheelWrap'), wheelRing = $('wheelRing');
+  let whlPid = null, whlStart = 0, whlBase = 0;
+  function wheelAng(cx, cy) {
+    const r = wheelWrap.getBoundingClientRect();
+    return Math.atan2(cy - (r.top + r.height / 2), cx - (r.left + r.width / 2)) * 180 / Math.PI;
+  }
+  function endWheel(e) {
+    if (e && e.pointerId !== whlPid) return;
+    whlPid = null;
+    wheelRing.style.transform = 'rotate(0deg)';
+    state.x = 0;
+    pushCommand(state.y === 0, false);
+  }
+  wheelWrap.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    whlPid = e.pointerId;
+    try { wheelWrap.setPointerCapture(whlPid); } catch (_) {}
+    whlStart = wheelAng(e.clientX, e.clientY);
+    whlBase = state.x * 110;
+  });
+  wheelWrap.addEventListener('pointermove', e => {
+    if (e.pointerId !== whlPid) return;
+    let d = wheelAng(e.clientX, e.clientY) - whlStart;
+    while (d > 180) d -= 360;
+    while (d < -180) d += 360;
+    const deg = Math.max(-110, Math.min(110, whlBase + d));
+    wheelRing.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    state.x = Math.abs(deg) < 8 ? 0 : deg / 110;
+    pushCommand(false, false);
+  });
+  wheelWrap.addEventListener('pointerup', endWheel);
+  wheelWrap.addEventListener('pointercancel', endWheel);
+
+  const gyro = { raw: 0, zero: 0 };
+  window.addEventListener('deviceorientation', e => {
+    if (cfg.style !== 'gyro' || currentScreen === 'menu' || currentScreen === 'online_setup') return;
+    const val = (window.innerWidth > window.innerHeight) ? (e.beta || 0) : (e.gamma || 0);
+    gyro.raw = val;
+    const delta = Math.max(-35, Math.min(35, val - gyro.zero));
+    const norm = Math.abs(delta) < 4 ? 0 : delta / 35;
+    state.x = norm;
+    $('gyroInd').style.left = (50 + norm * 42) + '%';
+    pushCommand(false, false);
+  });
+  $('btnGyroZero').addEventListener('click', () => { gyro.zero = gyro.raw; tick(12); showToast('Tilt zeroed'); });
+
+  const pads = { f: false, b: false, l: false, r: false };
+  function syncPads() {
+    state.y = (pads.f ? 1 : 0) - (pads.b ? 1 : 0);
+    state.x = (pads.r ? 1 : 0) - (pads.l ? 1 : 0);
+    pushCommand(state.x === 0 && state.y === 0, false);
+  }
+  function bindPad(el, key) {
+    const off = () => { if (!pads[key]) return; pads[key] = false; el.classList.remove('active'); syncPads(); };
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      pads[key] = true;
+      el.classList.add('active');
+      tick(10);
+      syncPads();
+    });
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('pointerleave', off);
+  }
+  bindPad($('btnFwd'), 'f'); bindPad($('btnRev'), 'b');
+  bindPad($('btnLeft'), 'l'); bindPad($('btnRight'), 'r');
+
+  // ---------- Self-Centering 4-Way Pan/Tilt Velocity Joystick ----------
+  const ptzWell = $('ptzWell'), ptzKnob = $('ptzKnob'), ptzVal = $('ptzVal');
+  let ptzPid = null;
+  let ptzVx = 0, ptzVy = 0;
+  let ptzRaf = null;
+  let ptzLastTs = 0;
+
+  function syncPtzLabel() {
+    ptzVal.textContent = `${Math.round(state.pan)}°/${Math.round(state.tilt)}°`;
+  }
+
+  function ptzTick(ts) {
+    if (ptzPid === null || (ptzVx === 0 && ptzVy === 0)) {
+      ptzRaf = null;
+      return;
+    }
+    const dt = ptzLastTs ? Math.min(0.08, (ts - ptzLastTs) / 1000) : 0.016;
+    ptzLastTs = ts;
+
+    const rate = cfg.ptzSpeed || 85;
+    const prevPan = Math.round(state.pan);
+    const prevTilt = Math.round(state.tilt);
+
+    state.pan = Math.max(15, Math.min(165, state.pan + ptzVx * rate * dt));
+    state.tilt = Math.max(15, Math.min(165, state.tilt + ptzVy * rate * dt));
+
+    if (Math.round(state.pan) !== prevPan || Math.round(state.tilt) !== prevTilt) {
+      syncPtzLabel();
+      pushCommand(false, false);
+    }
+    ptzRaf = requestAnimationFrame(ptzTick);
+  }
+
+  function updatePtzStick(cx, cy) {
+    const r = ptzWell.getBoundingClientRect();
+    const maxD = r.width * 0.30;
+    let dx = (cx - (r.left + r.width / 2)) / maxD;
+    let dy = (cy - (r.top + r.height / 2)) / maxD;
+
+    const mag = Math.hypot(dx, dy);
+    if (mag > 1) {
+      dx /= mag;
+      dy /= mag;
+    }
+
+    const absX = Math.abs(dx), absY = Math.abs(dy);
+    if (absX > absY * 1.65) {
+      dy = 0;
+    } else if (absY > absX * 1.65) {
+      dx = 0;
+    }
+
+    const dead = 0.16;
+    const shape = v => Math.abs(v) < dead ? 0 : Math.sign(v) * Math.pow((Math.abs(v) - dead) / (1 - dead), 1.25);
+
+    ptzVx = shape(dx);
+    ptzVy = shape(-dy);
+
+    ptzKnob.style.transform = `translate(${(dx * maxD).toFixed(1)}px, ${(dy * maxD).toFixed(1)}px)`;
+
+    if ((ptzVx !== 0 || ptzVy !== 0) && !ptzRaf) {
+      ptzLastTs = performance.now();
+      ptzRaf = requestAnimationFrame(ptzTick);
+    }
+  }
+
+  function stopPtzStick(e) {
+    if (e && e.pointerId !== ptzPid) return;
+    ptzPid = null;
+    ptzVx = 0;
+    ptzVy = 0;
+    if (ptzRaf) {
+      cancelAnimationFrame(ptzRaf);
+      ptzRaf = null;
+    }
+    ptzKnob.classList.remove('active');
+    ptzKnob.style.transform = 'translate(0, 0)';
+  }
+
+  ptzWell.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    ptzPid = e.pointerId;
+    try { ptzWell.setPointerCapture(ptzPid); } catch (_) {}
+    ptzKnob.classList.add('active');
+    updatePtzStick(e.clientX, e.clientY);
+  });
+  ptzWell.addEventListener('pointermove', e => { if (e.pointerId === ptzPid) updatePtzStick(e.clientX, e.clientY); });
+  ptzWell.addEventListener('pointerup', stopPtzStick);
+  ptzWell.addEventListener('pointercancel', stopPtzStick);
+
+  $('btnCtrCam').addEventListener('click', () => {
+    stopPtzStick();
+    state.pan = 90;
+    state.tilt = 90;
+    syncPtzLabel();
+    tick(14);
+    pushCommand(false, true);
+  });
+  syncPtzLabel();
+
+  function syncLightsUI() {
+    const btn = $('btnLights');
+    const lbl = $('lblLights');
+    btn.classList.remove('on', 'blink');
+    if (state.lights === 1) {
+      btn.classList.add('on');
+      lbl.textContent = 'ON';
+    } else if (state.lights === 2) {
+      btn.classList.add('blink');
+      lbl.textContent = 'BLINK';
+    } else {
+      lbl.textContent = 'LIGHTS';
+    }
+  }
+
+  function resetDriveInputs() {
+    pads.f = pads.b = pads.l = pads.r = false;
+    $('btnFwd').classList.remove('active');
+    $('btnRev').classList.remove('active');
+    $('btnLeft').classList.remove('active');
+    $('btnRight').classList.remove('active');
+    resetThr();
+    resetStr();
+    endWheel(null);
+    state.x = 0;
+    state.y = 0;
+    updateMotorMeters(0, 0);
+  }
+
+  function syncSettingsUI() {
+    document.querySelectorAll('.view-opt').forEach(b => b.classList.toggle('active', b.dataset.view === cfg.view));
+    document.querySelectorAll('.style-opt').forEach(b => b.classList.toggle('active', b.dataset.style === cfg.style));
+
+    const s = cfg.style;
+    $('wellThr').classList.toggle('hidden', s === 'pads');
+    $('padsThr').classList.toggle('hidden', s !== 'pads');
+    $('wellStr').classList.toggle('hidden', s !== 'sticks');
+    $('wheelWrap').classList.toggle('hidden', s !== 'wheel');
+    $('gyroBox').classList.toggle('hidden', s !== 'gyro');
+    $('padsStr').classList.toggle('hidden', s !== 'pads');
+
+    $('ctrlLeft').classList.toggle('swapped', cfg.swap);
+    $('ctrlRight').classList.toggle('swapped', cfg.swap);
+    $('ptzFloat').classList.toggle('left-side', cfg.swap);
+
+    $('rngSpeed').value = cfg.speed;
+    $('lblSpeed').textContent = cfg.speed + '%';
+    $('rngSteer').value = cfg.steer;
+    $('lblSteer').textContent = cfg.steer + '%';
+    $('rngPtzSpd').value = cfg.ptzSpeed;
+    $('lblPtzSpd').textContent = cfg.ptzSpeed + '°/s';
+    $('rngAlpha').value = cfg.hudAlpha;
+    $('lblAlpha').textContent = cfg.hudAlpha + '%';
+
+    $('chkSwap').checked = cfg.swap;
+    $('chkHap').checked = cfg.haptic;
+    $('chkInvT').checked = cfg.invT;
+    $('chkInvS').checked = cfg.invS;
+    $('chkInvPan').checked = cfg.invPan;
+    $('chkInvTilt').checked = cfg.invTilt;
+    $('chkMir').checked = cfg.mirrored;
+    $('chkBoost').checked = cfg.lowLight;
+
+    canvas.classList.toggle('fit', cfg.fitMode);
+    $('btnFitToggle').textContent = cfg.fitMode ? 'FPV: Fit' : 'FPV: Fill';
+    applyCockpitLayout();
+  }
+
+  function openDrawer() {
+    $('drawerBackdrop').classList.add('open');
+    $('drawerSettings').classList.add('open');
+  }
+  function closeDrawer() {
+    $('drawerBackdrop').classList.remove('open');
+    $('drawerSettings').classList.remove('open');
+  }
+  function openWifiModal() {
+    closeDrawer();
+    $('inpWifiSsid').value = cfg.wifiSsid || '';
+    $('inpCarId').value = cfg.carId || 'rc1-car';
+    $('inpCarPin').value = cfg.carPin || '1234';
+    $('modalWifi').classList.add('open');
+    if (nativeBridge && nativeBridge.readWifiStatus) {
+      try { nativeBridge.readWifiStatus(); } catch (_) {}
+    } else if (currentScreen === 'wifi_lr' || /192\.168\.4\./.test(location.hostname)) {
+      fetch(`${browserCarBase()}/wifi-status`, { cache: 'no-store' })
+        .then(r => r.ok ? r.text() : '')
+        .then(txt => { if (txt) window.onNativeWifiStatus(txt); })
+        .catch(() => {});
+    }
+  }
+  function closeModals() {
+    $('modalWifi').classList.remove('open');
+    $('modalCrash').classList.remove('open');
+    $('modalOled').classList.remove('open');
+    stopPxPlay();
+    stopConvPlay();
+    if (typeof syncStudioPreviewLoop === 'function') syncStudioPreviewLoop();
+  }
+
+  // ---------- Event Wiring ----------
+  window.addEventListener('resize', syncVideoBoxSize);
+  window.addEventListener('orientationchange', () => setTimeout(syncVideoBoxSize, 120));
+
+  $('btnPickFpv').addEventListener('click', () => { tick(14); enterMode('fpv'); });
+  $('btnPickLr').addEventListener('click', () => { tick(14); enterMode('wifi_lr'); });
+  $('btnPickOnline').addEventListener('click', () => {
+    tick(14);
+    $('inpOnlineUrl').value = cfg.onlineUrl || '';
+    $('inpOnlinePin').value = cfg.onlinePin || '1234';
+    $('onlineSetupErr').textContent = '';
+    currentScreen = 'online_setup';
+    showScreen('online_setup');
+  });
+
+  $('btnSetupBack').addEventListener('click', () => { tick(10); returnToMenu(); });
+  $('btnOnlineGo').addEventListener('click', () => {
+    let url = $('inpOnlineUrl').value.trim().replace(/\/+$/, '');
+    const pin = $('inpOnlinePin').value.trim() || '1234';
+    if (!url) {
+      $('onlineSetupErr').textContent = 'Please enter your tunnel URL';
+      return;
+    }
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    cfg.onlineUrl = url;
+    cfg.onlinePin = pin;
+    saveCfg();
+    tick(16);
+    enterMode('online');
+  });
+
+  $('btnBackMenu').addEventListener('click', () => { tick(12); returnToMenu(); });
+
+  $('btnCycleView').addEventListener('click', () => {
+    const order = ['fpv', 'deck', 'mini'];
+    const idx = order.indexOf(cfg.view);
+    cfg.view = order[(idx + 1) % order.length];
+    saveCfg();
+    syncSettingsUI();
+    tick(12);
+    const names = { fpv: 'View: FPV Full', deck: 'View: Matte Deck', mini: 'View: Mini Cam + Big Sticks' };
+    showToast(names[cfg.view], 1200);
+  });
+
+  $('btnStatusPill').addEventListener('click', () => {
+    tick(12);
+    if (currentScreen === 'fpv' && nativeBridge && nativeBridge.connect) {
+      nativeBridge.connect();
+    } else if (currentScreen === 'wifi_lr') {
+      if (nativeBridge && nativeBridge.probeWifi) {
+        nativeBridge.probeWifi();
+      } else {
+        probeBrowserWifiCar();
+      }
+      showToast('Probing 192.168.4.1...');
+    } else if (currentScreen === 'online') {
+      showToast(link.espOnline ? 'Car connected via MQTT' : 'Save Home Wi-Fi in Settings so ESP32 joins MQTT');
+    }
+  });
+
+  $('btnLights').addEventListener('click', () => {
+    state.lights = (state.lights + 1) % 3;
+    syncLightsUI();
+    tick(15);
+    const names = ['Headlights: OFF', 'Headlights: ON', 'Headlights: BLINK'];
+    showToast(names[state.lights], 1200);
+    pushCommand(false, false);
+  });
+
+  $('btnSmoke').addEventListener('click', () => {
+    state.smoke = !state.smoke;
+    $('btnSmoke').classList.toggle('on', state.smoke);
+    tick(16);
+    pushCommand(false, false);
+  });
+
+  $('btnStop').addEventListener('click', () => {
+    resetDriveInputs();
+    stopPtzStick();
+    tick(25);
+    pushCommand(true, false);
+    showToast('Motors Stopped', 1100);
+  });
+
+  $('btnOpenSettings').addEventListener('click', () => { tick(10); openDrawer(); });
+  $('btnCloseSettings').addEventListener('click', closeDrawer);
+  $('drawerBackdrop').addEventListener('click', closeDrawer);
+
+  document.querySelectorAll('.view-opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      cfg.view = btn.dataset.view;
+      saveCfg();
+      syncSettingsUI();
+      tick(12);
+    });
+  });
+
+  document.querySelectorAll('.style-opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      cfg.style = btn.dataset.style;
+      saveCfg();
+      resetDriveInputs();
+      syncSettingsUI();
+      tick(12);
+    });
+  });
+
+  $('btnSnap').addEventListener('click', takeSnapshot);
+  $('btnRec').addEventListener('click', toggleRecording);
+  $('btnRecIndicator').addEventListener('click', toggleRecording);
+  $('btnFitToggle').addEventListener('click', () => {
+    cfg.fitMode = !cfg.fitMode;
+    saveCfg();
+    syncSettingsUI();
+  });
+  $('btnWakeCam').addEventListener('click', () => {
+    fetch('/wake', { cache: 'no-store' }).catch(() => {});
+    showToast('Wake sent to camera');
+  });
+  $('btnEditOnline').addEventListener('click', () => {
+    closeDrawer();
+    stopAllLoops();
+    resetDriveInputs();
+    pushCommand(true, false);
+    $('inpOnlineUrl').value = cfg.onlineUrl || '';
+    $('inpOnlinePin').value = cfg.onlinePin || '1234';
+    currentScreen = 'online_setup';
+    showScreen('online_setup');
+  });
+
+  $('rngSpeed').addEventListener('input', e => { cfg.speed = +e.target.value; saveCfg(); syncSettingsUI(); });
+  $('rngSteer').addEventListener('input', e => { cfg.steer = +e.target.value; saveCfg(); syncSettingsUI(); });
+  $('rngPtzSpd').addEventListener('input', e => { cfg.ptzSpeed = +e.target.value; saveCfg(); syncSettingsUI(); });
+  $('rngAlpha').addEventListener('input', e => { cfg.hudAlpha = +e.target.value; saveCfg(); syncSettingsUI(); });
+
+  $('chkSwap').addEventListener('change', e => { cfg.swap = e.target.checked; saveCfg(); syncSettingsUI(); });
+  $('chkHap').addEventListener('change', e => { cfg.haptic = e.target.checked; saveCfg(); });
+  $('chkInvT').addEventListener('change', e => { cfg.invT = e.target.checked; saveCfg(); });
+  $('chkInvS').addEventListener('change', e => { cfg.invS = e.target.checked; saveCfg(); });
+  $('chkInvPan').addEventListener('change', e => { cfg.invPan = e.target.checked; saveCfg(); });
+  $('chkInvTilt').addEventListener('change', e => { cfg.invTilt = e.target.checked; saveCfg(); });
+  $('chkMir').addEventListener('change', e => { cfg.mirrored = e.target.checked; saveCfg(); });
+  $('chkBoost').addEventListener('change', e => { cfg.lowLight = e.target.checked; saveCfg(); });
+
+  $('btnMenuWifi').addEventListener('click', () => { tick(10); openWifiModal(); });
+  $('btnDrawerWifi').addEventListener('click', () => { tick(10); openWifiModal(); });
+  $('btnCloseWifi').addEventListener('click', closeModals);
+  $('modalWifi').addEventListener('click', e => { if (e.target === $('modalWifi')) closeModals(); });
+
+  $('btnWifiStatus').addEventListener('click', () => {
+    $('wifiStatusBox').textContent = 'Reading ESP32 status...';
+    if (nativeBridge && nativeBridge.readWifiStatus) {
+      nativeBridge.readWifiStatus();
+    } else {
+      fetch(`${browserCarBase()}/wifi-status`, { cache: 'no-store' })
+        .then(r => { if (!r.ok) throw new Error(); return r.text(); })
+        .then(txt => window.onNativeWifiStatus(txt))
+        .catch(() => { $('wifiStatusBox').textContent = 'Join RC-Car-ESP32 Wi-Fi or use the iOS/Android app.'; });
+    }
+  });
+
+  $('btnWifiSave').addEventListener('click', () => {
+    const ssid = $('inpWifiSsid').value.trim();
+    const pass = $('inpWifiPass').value;
+    const carId = $('inpCarId').value.trim() || 'rc1-car';
+    const pin = $('inpCarPin').value.trim() || '1234';
+    if (!ssid) { showToast('Enter your 2.4 GHz Wi-Fi name'); return; }
+    cfg.wifiSsid = ssid;
+    cfg.carId = carId;
+    cfg.carPin = pin;
+    saveCfg();
+    if (nativeBridge && nativeBridge.sendWifiConfig) {
+      nativeBridge.sendWifiConfig(ssid, pass, carId, pin);
+      $('wifiStatusBox').textContent = 'Sent to ESP32 — waiting for router IP...';
+    } else {
+      fetch(`${browserCarBase()}/wifi-config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ssid, pass, carId, pin })
+      }).then(r => {
+        if (!r.ok) throw new Error();
+        $('wifiStatusBox').textContent = 'Saved — ESP32 connecting to Home Wi-Fi...';
+        showToast('Home Wi-Fi saved via 192.168.4.1');
+        setTimeout(() => $('btnWifiStatus').click(), 3500);
+      }).catch(() => showToast('Connect to RC-Car-ESP32 Wi-Fi (192.168.4.1) first'));
+    }
+  });
+
+  if (nativeBridge && nativeBridge.getLastCrashLog) {
+    try {
+      const log = nativeBridge.getLastCrashLog();
+      if (log && log.trim()) {
+        $('crashPre').textContent = log;
+        $('btnMenuCrash').classList.remove('hidden');
+      }
+    } catch (_) {}
+  }
+  $('btnMenuCrash').addEventListener('click', () => $('modalCrash').classList.add('open'));
+  $('btnCloseCrash').addEventListener('click', closeModals);
+  $('btnCrashClear').addEventListener('click', () => {
+    if (nativeBridge && nativeBridge.clearLastCrashLog) nativeBridge.clearLastCrashLog();
+    $('btnMenuCrash').classList.add('hidden');
+    closeModals();
+  });
+  $('btnCrashCopy').addEventListener('click', () => {
+    if (navigator.clipboard) navigator.clipboard.writeText($('crashPre').textContent || '').catch(() => {});
+    showToast('Crash log copied');
+  });
+
+  // ==================== OLED STUDIO, CHAT & VIDEO/GIF CONVERTER ====================
+  const OLED_PRESETS = [
+    { id: 0, name: 'Auto Face', sub: 'Reactive + idle cycle' },
+    { id: 1, name: 'Happy Dome', sub: 'Chunky bean dome eyes' },
+    { id: 2, name: 'Laugh', sub: '> < + bouncing D mouth' },
+    { id: 3, name: 'Wink', sub: 'Dome + chunky < wink' },
+    { id: 4, name: 'Joy Smile', sub: 'Arch eyes + u smile' },
+    { id: 5, name: 'Surprised', sub: '2-stage squash O face' },
+    { id: 6, name: 'Bored', sub: 'Half-lidded glancing' },
+    { id: 7, name: 'Sleepy', sub: 'Peaceful u u crescents' },
+    { id: 8, name: 'Crying', sub: '4s waterfall cycle' },
+    { id: 9, name: 'Angry Turbo', sub: '2-stage V fierce eyes' },
+    { id: 10, name: 'Dashboard', sub: 'Animated robot HUD' }
+  ];
+
+  const oledState = { mode: 'preset:0', chat: '', free: 0, total: 0, slots: [], uploading: false, activeTab: 'presets' };
+
+  // ---------- IndexedDB Preview Cache & Background Queue ----------
+  const IDB_NAME = 'rc1_oled_preview_cache';
+  const IDB_STORE = 'anims';
+  let idbPromise = null;
+  const memPrevCache = new Map(); // slot -> { slot, fps, frameCount, frames: Uint8Array }
+  const slotThumbCanvases = new Map(); // slot -> HTMLCanvasElement
+  const prevQueue = [];
+  let prevFetchingSlot = null;
+  let prevFetchTimer = null;
+
+  function openPrevDb() {
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise(resolve => {
+      if (!window.indexedDB) { resolve(null); return; }
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE, { keyPath: 'slot' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (_) { resolve(null); }
+    });
+    return idbPromise;
+  }
+
+  async function idbGetPreview(slot) {
+    if (memPrevCache.has(slot)) return memPrevCache.get(slot);
+    const db = await openPrevDb();
+    if (!db) return null;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(slot);
+        req.onsuccess = () => {
+          const val = req.result;
+          if (val && val.frames) {
+            const norm = { slot, fps: val.fps || 8, frameCount: val.frameCount || 1, frames: new Uint8Array(val.frames) };
+            memPrevCache.set(slot, norm);
+            resolve(norm);
+          } else resolve(null);
+        };
+        req.onerror = () => resolve(null);
+      } catch (_) { resolve(null); }
+    });
+  }
+
+  async function idbPutPreview(slot, fps, frameCount, framesU8) {
+    const rec = { slot, fps: Math.max(1, Math.min(15, fps || 8)), frameCount, frames: new Uint8Array(framesU8) };
+    memPrevCache.set(slot, rec);
+    const db = await openPrevDb();
+    if (!db) return;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(rec);
+    } catch (_) {}
+  }
+
+  async function idbDeletePreview(slot) {
+    memPrevCache.delete(slot);
+    const db = await openPrevDb();
+    if (!db) return;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(slot);
+    } catch (_) {}
+  }
+
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function sampleUpTo16Frames(u8All) {
+    const total = Math.floor(u8All.length / 1024);
+    if (total <= 16) return { count: total, bytes: u8All };
+    const out = new Uint8Array(16 * 1024);
+    for (let i = 0; i < 16; i++) {
+      const srcIdx = Math.floor((i * total) / 16);
+      out.set(u8All.subarray(srcIdx * 1024, (srcIdx + 1) * 1024), i * 1024);
+    }
+    return { count: 16, bytes: out };
+  }
+
+  function queueMissingPreview(slot) {
+    if (memPrevCache.has(slot) || prevFetchingSlot === slot || prevQueue.includes(slot)) return;
+    prevQueue.push(slot);
+    pumpPreviewQueue();
+  }
+
+  async function pumpPreviewQueue() {
+    if (prevFetchingSlot || prevQueue.length === 0) return;
+    if (oledState.uploading) return;
+    const slot = prevQueue.shift();
+    if (memPrevCache.has(slot)) { pumpPreviewQueue(); return; }
+
+    prevFetchingSlot = slot;
+    if (currentScreen === 'online' && cfg.onlineUrl) {
+      try {
+        const url = `${cfg.onlineUrl}/oled/file?pin=${encodeURIComponent(cfg.onlinePin)}&slot=${encodeURIComponent(slot)}`;
+        const r = await fetch(url, { cache: 'no-store' });
+        if (r.ok) {
+          const d = await r.json();
+          if (d && d.ok && d.b64) {
+            const bytes = base64ToBytes(d.b64);
+            const cnt = d.frameCount || Math.floor(bytes.length / 1024);
+            if (cnt > 0) await idbPutPreview(slot, d.fps || 8, cnt, bytes);
+          }
+        }
+      } catch (_) {}
+      prevFetchingSlot = null;
+      pumpPreviewQueue();
+      return;
+    }
+
+    if (nativeBridge && nativeBridge.fetchOledPreview) {
+      clearTimeout(prevFetchTimer);
+      prevFetchTimer = setTimeout(() => {
+        if (prevFetchingSlot === slot) {
+          prevFetchingSlot = null;
+          pumpPreviewQueue();
+        }
+      }, 9500);
+      try { nativeBridge.fetchOledPreview(slot); } catch (_) {
+        clearTimeout(prevFetchTimer);
+        prevFetchingSlot = null;
+        pumpPreviewQueue();
+      }
+    } else if (currentScreen === 'wifi_lr') {
+      try {
+        const r = await fetch(`${browserCarBase()}/oled/file?slot=${encodeURIComponent(slot)}`, { cache: 'no-store' });
+        if (r.ok) {
+          const rawAll = new Uint8Array(await r.arrayBuffer());
+          if (rawAll.length >= 23 + 1024 && rawAll[0] === 0x52 && rawAll[1] === 0x43 && rawAll[2] === 0x41 && rawAll[3] === 0x4E) {
+            const fps = Math.max(1, Math.min(15, rawAll[4]));
+            const totalFrames = rawAll[5] | (rawAll[6] << 8);
+            if (totalFrames > 0 && rawAll.length >= 23 + totalFrames * 1024) {
+              const samp = sampleUpTo16Frames(rawAll.subarray(23, 23 + totalFrames * 1024));
+              await idbPutPreview(slot, fps, samp.count, samp.bytes);
+            }
+          }
+        }
+      } catch (_) {}
+      prevFetchingSlot = null;
+      pumpPreviewQueue();
+    } else {
+      prevFetchingSlot = null;
+    }
+  }
+
+  window.onOledPreviewData = async function (slotName, fps, frameCount, base64Frames) {
+    clearTimeout(prevFetchTimer);
+    try {
+      if (slotName && base64Frames) {
+        const bytes = base64ToBytes(base64Frames);
+        const cnt = frameCount || Math.floor(bytes.length / 1024);
+        if (cnt > 0) await idbPutPreview(slotName, fps || 8, cnt, bytes);
+      }
+    } catch (_) {}
+    if (prevFetchingSlot === slotName) prevFetchingSlot = null;
+    pumpPreviewQueue();
+  };
+
+  function bytesToBase64(u8) {
+    let bin = '';
+    const step = 0x2000;
+    for (let i = 0; i < u8.length; i += step) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, i + step));
+    }
+    return btoa(bin);
+  }
+
+  function renderOledStatusUI() {
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.classList.toggle('active', oledState.mode === ('preset:' + btn.dataset.pid));
+    });
+    $('chatActiveDot').classList.toggle('hidden', !oledState.chat);
+
+    const totalKb = Math.round((oledState.total || 0) / 1024);
+    const freeKb = Math.round((oledState.free || 0) / 1024);
+    const usedKb = Math.max(0, totalKb - freeKb);
+    if (totalKb > 0) {
+      $('oledStorageTxt').textContent = `SAVED ON ESP32 (${usedKb} / ${totalKb} KB USED \u00B7 ${freeKb} KB FREE)`;
+      const pctUsed = Math.max(0, Math.min(100, (usedKb * 100) / totalKb));
+      $('oledStorFill').style.width = pctUsed.toFixed(1) + '%';
+    } else {
+      $('oledStorageTxt').textContent = 'SAVED ON ESP32 (--)';
+      $('oledStorFill').style.width = '0%';
+    }
+
+    slotThumbCanvases.clear();
+    const listEl = $('customSlotList');
+    listEl.innerHTML = '';
+    if (!oledState.slots || oledState.slots.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:11px;color:var(--muted);padding:8px;';
+      empty.textContent = 'No custom animations saved on ESP32 yet.';
+      listEl.appendChild(empty);
+      return;
+    }
+    oledState.slots.forEach(s => {
+      const row = document.createElement('div');
+      row.className = 'slot-row' + (oledState.mode === ('custom:' + s.n) ? ' active' : '');
+
+      const thumb = document.createElement('canvas');
+      thumb.className = 'slot-thumb';
+      thumb.width = 128;
+      thumb.height = 64;
+      slotThumbCanvases.set(s.n, thumb);
+
+      const meta = document.createElement('div');
+      meta.className = 'slot-meta';
+      const titleEl = document.createElement('strong');
+      titleEl.textContent = s.n;
+      const subEl = document.createElement('span');
+      subEl.textContent = `${s.f} frames @ ${s.fps} FPS`;
+      meta.appendChild(titleEl);
+      meta.appendChild(subEl);
+
+      const btns = document.createElement('div');
+      btns.style.cssText = 'display:flex;gap:6px;flex-shrink:0;';
+      const bPlay = document.createElement('button');
+      bPlay.type = 'button'; bPlay.className = 'tool-chip active'; bPlay.textContent = 'Play';
+      bPlay.onclick = () => sendOledCmd({ op: 'play_custom', slot: s.n });
+      const bDel = document.createElement('button');
+      bDel.type = 'button'; bDel.className = 'tool-chip'; bDel.style.color = '#fca5a5'; bDel.textContent = 'Delete';
+      bDel.onclick = async () => {
+        await idbDeletePreview(s.n);
+        sendOledCmd({ op: 'delete_custom', slot: s.n });
+      };
+      btns.appendChild(bPlay); btns.appendChild(bDel);
+      row.appendChild(thumb); row.appendChild(meta); row.appendChild(btns);
+      listEl.appendChild(row);
+
+      idbGetPreview(s.n).then(cached => {
+        if (!cached) queueMissingPreview(s.n);
+      });
+    });
+  }
+
+  window.onNativeOledStatus = function (jsonStr) {
+    try {
+      const d = (typeof jsonStr === 'string') ? JSON.parse(jsonStr) : jsonStr;
+      if (!d) return;
+      if (typeof d.mode === 'string') oledState.mode = d.mode;
+      if (typeof d.chat === 'string') oledState.chat = d.chat;
+      if (typeof d.free === 'number') oledState.free = d.free;
+      if (typeof d.total === 'number') oledState.total = d.total;
+      if (Array.isArray(d.slots)) oledState.slots = d.slots;
+      renderOledStatusUI();
+      if (d.err) showToast('OLED: ' + d.err, 2000);
+    } catch (_) {}
+  };
+
+  window.onOledUploadProgress = function (pct, msg) {
+    const box = $('oledUploadProgBox');
+    box.classList.remove('hidden');
+    if (pct < 0) {
+      oledState.uploading = false;
+      $('lblUploadMsg').textContent = msg || 'Upload failed';
+      $('lblUploadPct').textContent = 'ERR';
+      $('oledProgFill').style.width = '0%';
+      showToast(msg || 'Upload failed', 2400);
+      return;
+    }
+    $('lblUploadMsg').textContent = msg || 'Uploading...';
+    $('lblUploadPct').textContent = pct + '%';
+    $('oledProgFill').style.width = Math.max(0, Math.min(100, pct)) + '%';
+    if (pct >= 100) {
+      oledState.uploading = false;
+      showToast(msg || 'OLED animation saved!', 2000);
+      setTimeout(() => box.classList.add('hidden'), 2200);
+    }
+  };
+
+  async function sendOledCmd(obj) {
+    if (currentScreen === 'online' && cfg.onlineUrl) {
+      try {
+        const res = await fetch(`${cfg.onlineUrl}/oled/cmd?pin=${encodeURIComponent(cfg.onlinePin)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-RC-Pin': cfg.onlinePin },
+          body: JSON.stringify(obj),
+          cache: 'no-store'
+        });
+        if (res.ok) window.onNativeOledStatus(await res.json());
+      } catch (_) {
+        showToast('Online relay unreachable');
+      }
+      return;
+    }
+    if (nativeBridge && nativeBridge.sendOledCommand) {
+      nativeBridge.sendOledCommand(JSON.stringify(obj));
+    } else if (currentScreen === 'wifi_lr') {
+      try {
+        const res = await fetch(`${browserCarBase()}/oled/cmd`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(obj),
+          cache: 'no-store'
+        });
+        if (res.ok) window.onNativeOledStatus(await res.json());
+      } catch (_) {
+        showToast('ESP32 Wi-Fi unreachable');
+      }
+    } else {
+      showToast('Connect car first');
+    }
+  }
+
+  async function refreshOledList() {
+    if (currentScreen === 'online' && cfg.onlineUrl) {
+      try {
+        const res = await fetch(`${cfg.onlineUrl}/oled/list?pin=${encodeURIComponent(cfg.onlinePin)}`, { cache: 'no-store' });
+        if (res.ok) window.onNativeOledStatus(await res.json());
+      } catch (_) {}
+      return;
+    }
+    if (nativeBridge && nativeBridge.listOledAnims) {
+      nativeBridge.listOledAnims();
+    } else if (currentScreen === 'wifi_lr') {
+      try {
+        const res = await fetch(`${browserCarBase()}/oled/list`, { cache: 'no-store' });
+        if (res.ok) window.onNativeOledStatus(await res.json());
+      } catch (_) {}
+    }
+  }
+
+  async function uploadPackedAnimation(slotName, fps, framesArr) {
+    if (oledState.uploading) { showToast('Upload already running'); return; }
+    if (!framesArr || framesArr.length === 0) { showToast('No frames to upload'); return; }
+    const cleanSlot = (slotName || 'custom1').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 15) || 'custom1';
+    const cleanFps = Math.max(1, Math.min(15, Math.round(fps || 8)));
+    const total = new Uint8Array(framesArr.length * 1024);
+    framesArr.forEach((f, idx) => total.set(f, idx * 1024));
+
+    oledState.uploading = true;
+    window.onOledUploadProgress(2, `Preparing ${framesArr.length} frames...`);
+
+    const samp = sampleUpTo16Frames(total);
+    await idbPutPreview(cleanSlot, cleanFps, samp.count, samp.bytes);
+
+    if (currentScreen === 'online' && cfg.onlineUrl) {
+      const upUrl = `${cfg.onlineUrl}/oled/upload?pin=${encodeURIComponent(cfg.onlinePin)}`;
+      const hdrs = { 'Content-Type': 'application/json', 'X-RC-Pin': cfg.onlinePin };
+      try {
+        const rBeg = await fetch(upUrl, {
+          method: 'POST', headers: hdrs, cache: 'no-store',
+          body: JSON.stringify({ op: 'begin', slot: cleanSlot, fps: cleanFps, frames: framesArr.length })
+        });
+        const jBeg = await rBeg.json();
+        if (!jBeg.ok) throw new Error(jBeg.err || 'begin failed');
+
+        for (let i = 0; i < framesArr.length; i++) {
+          const rChk = await fetch(upUrl, {
+            method: 'POST', headers: hdrs, cache: 'no-store',
+            body: JSON.stringify({ op: 'chunk', offset: i * 1024, b64: bytesToBase64(framesArr[i]) })
+          });
+          const jChk = await rChk.json();
+          if (!jChk.ok) throw new Error(jChk.err || 'chunk failed');
+          const pct = Math.max(3, Math.min(95, Math.round(((i + 1) * 95) / framesArr.length)));
+          window.onOledUploadProgress(pct, `Uploading frame ${i + 1}/${framesArr.length}...`);
+        }
+
+        const rCom = await fetch(upUrl, {
+          method: 'POST', headers: hdrs, cache: 'no-store',
+          body: JSON.stringify({ op: 'commit' })
+        });
+        const jCom = await rCom.json();
+        if (!jCom.ok) throw new Error(jCom.err || 'commit failed');
+        window.onNativeOledStatus(jCom);
+        window.onOledUploadProgress(100, `Saved & playing '${cleanSlot}'`);
+      } catch (err) {
+        try { await fetch(upUrl, { method: 'POST', headers: hdrs, body: '{"op":"abort"}' }); } catch (_) {}
+        window.onOledUploadProgress(-1, err.message || 'Online upload failed');
+      }
+      return;
+    }
+
+    if (nativeBridge && nativeBridge.uploadOledAnimation) {
+      nativeBridge.uploadOledAnimation(cleanSlot, cleanFps, bytesToBase64(total));
+    } else if (currentScreen === 'wifi_lr') {
+      const upUrl = `${browserCarBase()}/oled/upload`;
+      const hdrs = { 'Content-Type': 'application/json' };
+      try {
+        const rBeg = await fetch(upUrl, {
+          method: 'POST', headers: hdrs, cache: 'no-store',
+          body: JSON.stringify({ op: 'begin', slot: cleanSlot, fps: cleanFps, frames: framesArr.length })
+        });
+        const jBeg = await rBeg.json();
+        if (!jBeg.ok) throw new Error(jBeg.err || 'begin failed');
+
+        for (let i = 0; i < framesArr.length; i++) {
+          const rChk = await fetch(upUrl, {
+            method: 'POST', headers: hdrs, cache: 'no-store',
+            body: JSON.stringify({ op: 'chunk', offset: i * 1024, b64: bytesToBase64(framesArr[i]) })
+          });
+          const jChk = await rChk.json();
+          if (!jChk.ok) throw new Error(jChk.err || 'chunk failed');
+          const pct = Math.max(3, Math.min(95, Math.round(((i + 1) * 95) / framesArr.length)));
+          window.onOledUploadProgress(pct, `Uploading frame ${i + 1}/${framesArr.length}...`);
+        }
+
+        const rCom = await fetch(upUrl, {
+          method: 'POST', headers: hdrs, cache: 'no-store',
+          body: JSON.stringify({ op: 'commit' })
+        });
+        const jCom = await rCom.json();
+        if (!jCom.ok) throw new Error(jCom.err || 'commit failed');
+        window.onNativeOledStatus(jCom);
+        window.onOledUploadProgress(100, `Saved & playing '${cleanSlot}'`);
+      } catch (err) {
+        try { await fetch(upUrl, { method: 'POST', headers: hdrs, body: '{"op":"abort"}' }); } catch (_) {}
+        window.onOledUploadProgress(-1, err.message || 'Wi-Fi upload failed');
+      }
+    } else {
+      window.onOledUploadProgress(-1, 'Connect car first');
+    }
+  }
+
+  // Build Preset Grid with Live 128x64 OLED Canvases
+  const presetGrid = $('presetGrid');
+  const presetCanvases = new Map();
+  OLED_PRESETS.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'preset-btn' + (p.id === 0 ? ' active' : '');
+    b.dataset.pid = String(p.id);
+    const cv = document.createElement('canvas');
+    cv.className = 'oled-thumb';
+    cv.width = 128;
+    cv.height = 64;
+    const lbl = document.createElement('strong');
+    lbl.textContent = `${p.id}. ${p.name}`;
+    b.appendChild(cv);
+    b.appendChild(lbl);
+    b.onclick = () => { tick(12); sendOledCmd({ op: 'preset', id: p.id }); };
+    presetGrid.appendChild(b);
+    presetCanvases.set(p.id, cv);
+  });
+
+  // Shared 30 FPS requestAnimationFrame loop using exact-replica EyeRig parametric math
+  let studioRafId = null;
+  let lastStudioDrawMs = 0;
+  const presetRigs = new Map();
+
+  function makeEyeRig() {
+    return {
+      lx: 34, ly: 30, lw: 28, lh: 30, lRadius: 11,
+      rx: 94, ry: 30, rw: 28, rh: 30, rRadius: 11,
+      topLidL: 0, topLidR: 0,
+      topSlantL: 0, topSlantR: 0,
+      botCurveL: 0, botCurveR: 0,
+      chevronL: 0, chevronR: 0,
+      archMode: 0, closedMode: 0, tearProgress: 0,
+      mouthType: 0, mouthW: 14, mouthH: 6, mouthY: 49,
+      gazeX: 0, gazeY: 0,
+      dashPower: 10, dashBat: 75,
+      expr: 0, exprStartMs: 0, lastTickMs: 0,
+      nextBlinkMs: 1800, blinkStartMs: 0, blinking: false,
+      bounceImpulse: 0
+    };
+  }
+
+  function clampF(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function easeExp(cur, tgt, spd, dt) { return cur + (tgt - cur) * (1 - Math.exp(-spd * dt)); }
+
+  function roundRectPath(c, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    c.beginPath();
+    if (typeof c.roundRect === 'function') {
+      c.roundRect(x, y, w, h, rad);
+    } else {
+      c.moveTo(x + rad, y); c.lineTo(x + w - rad, y); c.quadraticCurveTo(x + w, y, x + w, y + rad);
+      c.lineTo(x + w, y + h - rad); c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+      c.lineTo(x + rad, y + h); c.quadraticCurveTo(x, y + h, x, y + h - rad);
+      c.lineTo(x, y + rad); c.quadraticCurveTo(x, y, x + rad, y);
+    }
+    c.closePath();
+  }
+
+  function fillEllipseHalfJS(c, cx, cy, rx, ry, topHalf, col) {
+    const iry = Math.ceil(ry);
+    if (iry < 1 || rx < 0.8) return;
+    c.fillStyle = col;
+    for (let dy = 0; dy <= iry; dy++) {
+      const ny = dy / ry;
+      if (ny > 1) continue;
+      const dx = Math.round(rx * Math.sqrt(Math.max(0, 1 - ny * ny)));
+      const py = topHalf ? (cy - dy) : (cy + dy);
+      c.fillRect(cx - dx, py, dx * 2 + 1, 1);
+    }
+  }
+
+  function drawThickChevronJS(c, cx, cy, w, h, pointRight, amt, FG) {
+    const hh = (h * 0.5) * clampF(amt, 0.22, 1.0);
+    const hw = w * 0.5;
+    const ax = pointRight ? (cx + hw) : (cx - hw);
+    const bx = pointRight ? (cx - hw) : (cx + hw);
+    c.fillStyle = FG;
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = Math.round(ax + (bx - ax) * t);
+      const yTop = Math.round(cy - hh * t);
+      const yBot = Math.round(cy + hh * t);
+      c.beginPath(); c.arc(x, yTop, 2.3, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(x, yBot, 2.3, 0, Math.PI * 2); c.fill();
+    }
+  }
+
+  function drawSquircleEyeJS(c, cx, cy, w, h, rad, topLid, topSlant, botCurve, isLeft, FG, BG) {
+    const iw = Math.max(4, Math.round(w));
+    const ih = Math.max(2, Math.round(h));
+    const ir = Math.min(Math.round(rad), Math.floor(Math.min(iw, ih) / 2));
+    const x0 = Math.round(cx - iw * 0.5);
+    const y0 = Math.round(cy - ih * 0.5);
+
+    c.fillStyle = FG;
+    roundRectPath(c, x0, y0, iw, ih, ir);
+    c.fill();
+
+    if (botCurve > 0.02) {
+      const cutY = Math.round(cy + 42 - botCurve * 18);
+      c.fillStyle = BG;
+      c.beginPath(); c.arc(Math.round(cx), cutY, 22, 0, Math.PI * 2); c.fill();
+    }
+
+    const lidH = Math.round(ih * clampF(topLid, 0, 0.94));
+    if (lidH > 0) {
+      c.fillStyle = BG;
+      c.fillRect(x0 - 2, y0 - 2, iw + 4, lidH + 2);
+    }
+
+    const cutTopY = y0 + lidH;
+    const xOuter = isLeft ? (x0 - 2) : (x0 + iw + 2);
+    const xInner = isLeft ? (x0 + iw + 2) : (x0 - 2);
+    c.fillStyle = BG;
+    if (topSlant > 0.35) {
+      c.beginPath();
+      c.moveTo(xOuter, cutTopY - 4);
+      c.lineTo(xInner, cutTopY - 4);
+      c.lineTo(xInner, Math.round(cutTopY + topSlant));
+      c.closePath();
+      c.fill();
+    } else if (topSlant < -0.35) {
+      c.beginPath();
+      c.moveTo(xOuter, cutTopY - 4);
+      c.lineTo(xInner, cutTopY - 4);
+      c.lineTo(xOuter, Math.round(cutTopY - topSlant));
+      c.closePath();
+      c.fill();
+    }
+  }
+
+  function drawFaceEyeSlotJS(c, cx, cy, w, h, rad, topLid, topSlant, botCurve, chevron, archMode, closedMode, isLeft, pointRight, FG, BG) {
+    if (chevron > 0.55) {
+      drawThickChevronJS(c, cx, cy, 20, 16, pointRight, (chevron - 0.55) / 0.45, FG);
+    } else if (archMode > 0.55) {
+      const s = clampF((archMode - 0.55) / 0.45, 0.2, 1.0);
+      const icx = Math.round(cx), by = Math.round(cy + 7);
+      fillEllipseHalfJS(c, icx, by, 14, 14 * s, true, FG);
+      fillEllipseHalfJS(c, icx, by, 10, 8.5 * s, true, BG);
+    } else if (closedMode > 0.55) {
+      const s = clampF((closedMode - 0.55) / 0.45, 0.2, 1.0);
+      const icx = Math.round(cx), ty = Math.round(cy - 2);
+      fillEllipseHalfJS(c, icx, ty, 13, 11 * s, false, FG);
+      fillEllipseHalfJS(c, icx, ty, 10.8, 6.5 * s, false, BG);
+    } else {
+      drawSquircleEyeJS(c, cx, cy, w, h, rad, topLid, topSlant, botCurve, isLeft, FG, BG);
+    }
+  }
+
+  function drawCryWaterfallsJS(c, lx, ly, rx, ry, phaseSec, FG) {
+    const t4 = phaseSec % 4.0;
+    if (t4 < 0.6) return;
+    if (t4 < 1.6) {
+      const p = clampF((t4 - 0.6) / 0.7, 0, 1);
+      const rxh = 4.5 * p, ryh = 2.5 * p;
+      fillEllipseHalfJS(c, Math.round(lx + 4), Math.round(ly + 12), rxh, ryh, true, FG);
+      fillEllipseHalfJS(c, Math.round(lx + 4), Math.round(ly + 12), rxh, ryh, false, FG);
+      fillEllipseHalfJS(c, Math.round(rx - 4), Math.round(ry + 12), rxh, ryh, true, FG);
+      fillEllipseHalfJS(c, Math.round(rx - 4), Math.round(ry + 12), rxh, ryh, false, FG);
+      return;
+    }
+    const eyeBot = ly + 11;
+    let startY = eyeBot, endY = 63;
+    if (t4 < 2.0) {
+      endY = eyeBot + (63 - eyeBot) * clampF((t4 - 1.6) / 0.35, 0, 1);
+    } else if (t4 >= 3.4) {
+      startY = eyeBot + (63 - eyeBot) * clampF((t4 - 3.4) / 0.55, 0, 1);
+    }
+    const yA = Math.max(0, Math.round(startY)), yB = Math.min(63, Math.round(endY));
+    c.fillStyle = FG;
+    for (let y = yA; y <= yB; y++) {
+      const flare = (y > 54) ? (y - 54) * 0.28 : 0;
+      const hw = 5.2 + flare;
+      const wave = Math.sin(y * 0.25 - phaseSec * 15) * 1.45;
+      const span = Math.round(hw * 2);
+      c.fillRect(Math.round((lx + 3) + wave - hw), y, span, 1);
+      c.fillRect(Math.round((rx - 3) + wave - hw), y, span, 1);
+    }
+  }
+
+  function drawFaceMouthJS(c, mx, my, mw, mh, mouthType, FG, BG) {
+    if (mouthType < 0.4) return;
+    const icx = Math.round(mx), icy = Math.round(my);
+    const iw = Math.max(4, Math.round(mw)), ih = Math.max(4, Math.round(mh));
+    if (mouthType < 1.5) {
+      const topY = icy - Math.floor(ih / 2), rad = Math.floor(iw / 2);
+      c.fillStyle = FG;
+      roundRectPath(c, icx - Math.floor(iw / 2), topY - rad, iw, ih + rad, rad);
+      c.fill();
+      c.fillStyle = BG;
+      c.fillRect(icx - Math.floor(iw / 2) - 2, topY - rad - 2, iw + 4, rad + 2);
+    } else if (mouthType < 2.5) {
+      fillEllipseHalfJS(c, icx, icy - Math.floor(ih / 2), iw * 0.5, ih, false, FG);
+      fillEllipseHalfJS(c, icx, icy - Math.floor(ih / 2), Math.max(1, iw * 0.5 - 2), Math.max(1, ih - 2), false, BG);
+    } else {
+      const ir = Math.min(5, Math.floor(iw / 2));
+      c.fillStyle = FG;
+      roundRectPath(c, icx - Math.floor(iw / 2), icy - Math.floor(ih / 2), iw, ih, ir);
+      c.fill();
+      if (iw >= 8 && ih >= 10) {
+        c.fillStyle = BG;
+        roundRectPath(c, icx - Math.floor((iw - 6) / 2), icy - Math.floor((ih - 6) / 2), iw - 6, ih - 6, Math.max(1, ir - 3));
+        c.fill();
+      }
+    }
+  }
+
+  function renderParametricFaceJS(c, rig, expr, now, tgtGazeX, tgtGazeY, turboShake, stageLoopSec, FG, BG) {
+    if (rig.lastTickMs === 0) { rig.lastTickMs = now; rig.exprStartMs = now; }
+    const dt = clampF((now - rig.lastTickMs) / 1000, 0.004, 0.08);
+    rig.lastTickMs = now;
+
+    if (expr !== rig.expr) {
+      rig.expr = expr;
+      rig.exprStartMs = now;
+      rig.bounceImpulse = 1.0;
+    }
+    let exprSec = (now - rig.exprStartMs) / 1000;
+    if (stageLoopSec > 0) exprSec = (now / 1000) % stageLoopSec;
+    const timeSec = now / 1000;
+
+    const isSquircle = (expr === 0 || expr === 6 || expr === 5 || expr === 9 || expr === 8 || expr === 1);
+    if (isSquircle && !rig.blinking && now >= rig.nextBlinkMs) {
+      rig.blinking = true;
+      rig.blinkStartMs = now;
+      rig.nextBlinkMs = now + (expr === 6 ? 4800 : 3400) + ((now * 17) % 1400);
+    }
+    const blinkDur = (expr === 6) ? 260 : 230;
+    let blinkSquash = 0, blinkStretch = 0;
+    if (rig.blinking) {
+      const bAge = now - rig.blinkStartMs;
+      if (bAge >= blinkDur) rig.blinking = false;
+      else if (bAge < blinkDur / 2) blinkSquash = Math.sin((bAge / (blinkDur / 2)) * 1.5708);
+      else {
+        const p = (bAge - blinkDur / 2) / (blinkDur / 2);
+        blinkSquash = Math.cos(p * 1.5708);
+        blinkStretch = Math.sin(p * 3.14159) * 3.2;
+      }
+    }
+    rig.bounceImpulse = easeExp(rig.bounceImpulse, 0, 8.5, dt);
+
+    let tgtLx = 34, tgtLy = 30, tgtLw = 28, tgtLh = 30, tgtLr = 11;
+    let tgtRx = 94, tgtRy = 30, tgtRw = 28, tgtRh = 30, tgtRr = 11;
+    let tgtTopLidL = 0, tgtTopLidR = 0, tgtSlantL = 0, tgtSlantR = 0;
+    let tgtBotCurveL = 0, tgtBotCurveR = 0, tgtChevL = 0, tgtChevR = 0;
+    let tgtArch = 0, tgtClosed = 0, tgtTear = 0;
+    let tgtMouthType = 0, tgtMouthW = 14, tgtMouthH = 6, tgtMouthY = 49;
+    let gx = tgtGazeX, gy = tgtGazeY;
+    const breath = Math.sin(timeSec * 2.1) * 1.0;
+
+    switch (expr) {
+      case 0: tgtLy += breath; tgtRy += breath; break; // Neutral
+      case 1: { // Happy Dome
+        const hop = -rig.bounceImpulse * 4.0 + breath * 0.7;
+        tgtLw = 30; tgtLh = 19; tgtLr = 11; tgtRw = 30; tgtRh = 19; tgtRr = 11;
+        tgtLy = 30 + hop; tgtRy = 30 + hop;
+        tgtBotCurveL = 1; tgtBotCurveR = 1;
+        break;
+      }
+      case 2: // Wink
+        tgtLw = 30; tgtLh = 19; tgtLr = 11; tgtLy = 29 + breath * 0.5; tgtBotCurveL = 1;
+        tgtRw = 24; tgtRh = 20; tgtRy = 30; tgtChevR = 1;
+        break;
+      case 3: // Laugh
+        tgtLw = 24; tgtLh = 20; tgtChevL = 1;
+        tgtRw = 24; tgtRh = 20; tgtChevR = 1;
+        tgtMouthType = 1; tgtMouthW = 16;
+        tgtMouthH = 13 + 2 * Math.sin(timeSec * 12);
+        tgtMouthY = 49 + 2 * Math.sin(timeSec * 6);
+        gx = 0; gy = 0;
+        break;
+      case 4: // Joy Smile
+        tgtLw = 28; tgtLh = 14; tgtRw = 28; tgtRh = 14;
+        tgtLy = 29 + breath * 0.7; tgtRy = 29 + breath * 0.7;
+        tgtArch = 1; tgtMouthType = 2; tgtMouthW = 14; tgtMouthH = 6; tgtMouthY = 47;
+        break;
+      case 5: // Surprised 2-stage
+        tgtMouthType = 3;
+        if (exprSec < 0.45) {
+          tgtLw = 26; tgtLh = 34; tgtLr = 12; tgtRw = 26; tgtRh = 34; tgtRr = 12;
+          tgtMouthW = 10; tgtMouthH = 14; tgtMouthY = 49;
+        } else {
+          const quiv = Math.sin(timeSec * 28) * 0.6;
+          tgtLw = 28; tgtLh = 24; tgtLr = 10; tgtRw = 28; tgtRh = 24; tgtRr = 10;
+          tgtMouthW = 10 + quiv; tgtMouthH = 13 - quiv * 0.5; tgtMouthY = 49;
+        }
+        break;
+      case 6: { // Bored
+        tgtLw = 28; tgtLh = 28; tgtLr = 10; tgtRw = 28; tgtRh = 28; tgtRr = 10;
+        tgtTopLidL = 0.52; tgtTopLidR = 0.52; tgtSlantL = 1.8; tgtSlantR = 1.8;
+        if (Math.abs(gx) < 0.1) {
+          const bt = exprSec % 6.0;
+          gx = (bt < 2.3) ? -8 : ((bt < 4.8) ? 8 : 0);
+        }
+        break;
+      }
+      case 7: // Closed Sleepy
+        tgtLw = 26; tgtLh = 11; tgtRw = 26; tgtRh = 11;
+        tgtLy = 32 + breath; tgtRy = 32 + breath;
+        tgtClosed = 1; gx = 0; gy = 0;
+        break;
+      case 8: { // Cry 4s waterfall
+        const t4 = exprSec % 4.0;
+        tgtLw = 28; tgtLh = 26; tgtLr = 10; tgtRw = 28; tgtRh = 26; tgtRr = 10;
+        tgtSlantL = -10.5; tgtSlantR = -10.5; tgtTear = 1;
+        if (t4 >= 0.6 && t4 < 1.6) {
+          const trem = Math.sin(t4 * 48) * 1.0;
+          tgtLx += trem; tgtRx += trem;
+        }
+        break;
+      }
+      case 9: // Angry Turbo 2-stage
+        if (exprSec < 0.35) {
+          tgtLw = 28; tgtLh = 18; tgtLr = 8; tgtRw = 28; tgtRh = 18; tgtRr = 8;
+          tgtSlantL = 5; tgtSlantR = 5;
+        } else {
+          tgtLw = 28; tgtLh = 26; tgtLr = 9; tgtRw = 28; tgtRh = 26; tgtRr = 9;
+          tgtSlantL = 14.5; tgtSlantR = 14.5;
+          if (turboShake) {
+            const vx = Math.sin(timeSec * 62), vy = Math.cos(timeSec * 53);
+            tgtLx += vx; tgtRx += vx; tgtLy += vy; tgtRy += vy;
+          }
+        }
+        break;
+    }
+
+    const spd = (expr === 5 || expr === 9) ? 16 : 12;
+    rig.gazeX = easeExp(rig.gazeX, gx, 11, dt);
+    rig.gazeY = easeExp(rig.gazeY, gy, 11, dt);
+
+    rig.lx = easeExp(rig.lx, tgtLx + rig.gazeX, spd, dt);
+    rig.ly = easeExp(rig.ly, tgtLy + rig.gazeY - blinkStretch * 0.5 - rig.bounceImpulse * 2.0, spd, dt);
+    rig.lw = easeExp(rig.lw, tgtLw + blinkSquash * 4.0 - blinkStretch * 0.4, 18, dt);
+    rig.lh = easeExp(rig.lh, Math.max(2, tgtLh * (1 - blinkSquash * 0.93) + blinkStretch), 22, dt);
+    rig.lRadius = easeExp(rig.lRadius, tgtLr, spd, dt);
+
+    rig.rx = easeExp(rig.rx, tgtRx + rig.gazeX, spd, dt);
+    rig.ry = easeExp(rig.ry, tgtRy + rig.gazeY - blinkStretch * 0.5 - rig.bounceImpulse * 2.0, spd, dt);
+    rig.rw = easeExp(rig.rw, tgtRw + blinkSquash * 4.0 - blinkStretch * 0.4, 18, dt);
+    rig.rh = easeExp(rig.rh, Math.max(2, tgtRh * (1 - blinkSquash * 0.93) + blinkStretch), 22, dt);
+    rig.rRadius = easeExp(rig.rRadius, tgtRr, spd, dt);
+
+    rig.topLidL = easeExp(rig.topLidL, tgtTopLidL, 11, dt);
+    rig.topLidR = easeExp(rig.topLidR, tgtTopLidR, 11, dt);
+    rig.topSlantL = easeExp(rig.topSlantL, tgtSlantL, 13, dt);
+    rig.topSlantR = easeExp(rig.topSlantR, tgtSlantR, 13, dt);
+    rig.botCurveL = easeExp(rig.botCurveL, tgtBotCurveL, 12, dt);
+    rig.botCurveR = easeExp(rig.botCurveR, tgtBotCurveR, 12, dt);
+    rig.chevronL = easeExp(rig.chevronL, tgtChevL, 14, dt);
+    rig.chevronR = easeExp(rig.chevronR, tgtChevR, 14, dt);
+    rig.archMode = easeExp(rig.archMode, tgtArch, 13, dt);
+    rig.closedMode = easeExp(rig.closedMode, tgtClosed, 13, dt);
+    rig.tearProgress = easeExp(rig.tearProgress, tgtTear, 10, dt);
+
+    rig.mouthType = easeExp(rig.mouthType, tgtMouthType, 16, dt);
+    rig.mouthW = easeExp(rig.mouthW, tgtMouthW, 14, dt);
+    rig.mouthH = easeExp(rig.mouthH, tgtMouthH, 14, dt);
+    rig.mouthY = easeExp(rig.mouthY, tgtMouthY, 14, dt);
+
+    drawFaceEyeSlotJS(c, rig.lx, rig.ly, rig.lw, rig.lh, rig.lRadius, rig.topLidL, rig.topSlantL, rig.botCurveL, rig.chevronL, rig.archMode, rig.closedMode, true, true, FG, BG);
+    drawFaceEyeSlotJS(c, rig.rx, rig.ry, rig.rw, rig.rh, rig.rRadius, rig.topLidR, rig.topSlantR, rig.botCurveR, rig.chevronR, rig.archMode, rig.closedMode, false, false, FG, BG);
+
+    if (rig.tearProgress > 0.35 && expr === 8) {
+      drawCryWaterfallsJS(c, rig.lx, rig.ly, rig.rx, rig.ry, exprSec, FG);
+    }
+    drawFaceMouthJS(c, 64, rig.mouthY, rig.mouthW, rig.mouthH, rig.mouthType, FG, BG);
+  }
+
+  function renderRobotDashboardJS(c, rig, now, FG, BG) {
+    if (rig.lastTickMs === 0) rig.lastTickMs = now;
+    const dt = clampF((now - rig.lastTickMs) / 1000, 0.005, 0.08);
+    rig.lastTickMs = now;
+    const timeSec = now / 1000;
+
+    const batTxt = ($('batTxt') && $('batTxt').textContent) || '--%';
+    const parsedBat = parseInt(batTxt, 10);
+    const batValid = !isNaN(parsedBat);
+    const batPct = batValid ? clampF(parsedBat, 0, 100) : Math.round(55 + 15 * Math.sin(timeSec * 1.4));
+    const rawPwr = Math.min(100, Math.round((Math.abs(state.y || 0) + Math.abs(state.x || 0)) * (cfg.speed || 75)));
+    const tgtPwr = rawPwr < 3 ? (10 + 18 * (0.5 + 0.5 * Math.sin(timeSec * 2.2))) : rawPwr;
+    rig.dashPower = easeExp(rig.dashPower, clampF(tgtPwr, 0, 100), 10, dt);
+    rig.dashBat = easeExp(rig.dashBat, batPct, 8, dt);
+
+    // Top Left: Chunky rounded battery capsule
+    const lowFlash = batValid && batPct < 20 && (Math.floor(now / 360) % 2 === 0);
+    if (!lowFlash) {
+      c.strokeStyle = FG; c.lineWidth = 1.5;
+      roundRectPath(c, 2.5, 3.5, 23, 11, 3); c.stroke();
+      c.fillStyle = FG; c.fillRect(26, 6, 2, 6);
+      const fw = Math.round(18 * (rig.dashBat / 100));
+      if (fw > 0) { roundRectPath(c, 5, 6, fw, 6, 1); c.fill(); }
+    }
+    c.fillStyle = FG;
+    c.font = 'bold 9px monospace';
+    c.fillText(batValid ? `${batPct}%` : '--%', 30, 12);
+
+    // Top Center: Mini reactive robot eyes
+    const miniBlink = (now % 3500) > 3370;
+    const mx = Math.round((state.x || 0) * 2.2);
+    const my = Math.round(-(state.y || 0) * 1.2);
+    c.fillStyle = FG;
+    if (miniBlink) {
+      roundRectPath(c, 54 + mx, 8 + my, 8, 2, 1); c.fill();
+      roundRectPath(c, 66 + mx, 8 + my, 8, 2, 1); c.fill();
+    } else {
+      roundRectPath(c, 54 + mx, 6 + my, 8, 6, 2); c.fill();
+      roundRectPath(c, 66 + mx, 6 + my, 8, 6, 2); c.fill();
+    }
+
+    // Top Right: Outward-pulsing wireless arcs + mode tag
+    const waveStep = Math.floor(now / 260) % 4;
+    const wx = 86, wy = 13;
+    c.beginPath(); c.arc(wx, wy, 1.3, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = FG; c.lineWidth = 1.3;
+    for (let a = 1; a <= 3; a++) {
+      if (waveStep >= a) {
+        c.beginPath();
+        c.arc(wx, wy, a * 3 + 1, -Math.PI * 0.45, Math.PI * 0.08);
+        c.stroke();
+      }
+    }
+    const modeTag = currentScreen === 'online' ? 'NET' : (link.mode === 'ble' ? 'BLE' : 'AP');
+    c.font = 'bold 9px monospace';
+    c.fillText(modeTag, 100, 12);
+
+    // Bottom Main Area: Thick rounded semi-circular speedometer arc at (64, 58)
+    const arcCx = 64, arcCy = 58, rMid = 27.5, rOut = 32;
+    for (let i = 0; i <= 36; i++) {
+      const frac = i / 36;
+      const theta = Math.PI - frac * Math.PI;
+      const cxPos = Math.cos(theta), syPos = Math.sin(theta);
+      if (frac <= rig.dashPower / 100) {
+        c.beginPath();
+        c.arc(Math.round(arcCx + cxPos * rMid), Math.round(arcCy - syPos * rMid), 4.2, 0, Math.PI * 2);
+        c.fill();
+      } else if (i % 3 === 0) {
+        c.beginPath();
+        c.arc(Math.round(arcCx + cxPos * rOut), Math.round(arcCy - syPos * rOut), 1.2, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    const dispPwr = Math.round(rawPwr > 0 ? rawPwr : rig.dashPower);
+    c.font = 'bold 15px monospace';
+    c.textAlign = 'center';
+    c.fillText(String(dispPwr), 64, 54);
+    c.textAlign = 'left';
+
+    // Left Flank: Headlight beam or L bar
+    const lLit = (state.lights === 1) || (state.lights === 2 && Math.floor(now / 280) % 2 === 0);
+    if (lLit) {
+      c.beginPath(); c.arc(8, 42, 4, 0, Math.PI * 2); c.fill();
+      const beam = 4 + (Math.floor(now / 110) % 4) * 2;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(14, 38); c.lineTo(16 + beam, 34);
+      c.moveTo(14, 42); c.lineTo(18 + beam, 42);
+      c.moveTo(14, 46); c.lineTo(16 + beam, 50);
+      c.stroke();
+    } else {
+      const lH = Math.max(2, Math.round((rig.dashPower / 100) * 30));
+      c.strokeStyle = FG; c.lineWidth = 1.2;
+      roundRectPath(c, 5.5, 26.5, 7, 33, 3); c.stroke();
+      roundRectPath(c, 7, 58 - lH, 4, lH, 1); c.fill();
+    }
+
+    // Right Flank: Smoke puffs or R bar
+    if (state.smoke) {
+      roundRectPath(c, 111, 53, 10, 5, 2); c.fill();
+      c.strokeStyle = FG; c.lineWidth = 1.3;
+      for (let p = 0; p < 3; p++) {
+        const step = (Math.floor(now / 95) + p * 7) % 21;
+        const px = 115 + Math.round(Math.sin(step * 0.45 + p) * 3);
+        const py = 50 - step;
+        if (py >= 22) { c.beginPath(); c.arc(px, py, step < 7 ? 2.2 : 3.0, 0, Math.PI * 2); c.stroke(); }
+      }
+    } else {
+      const rH = Math.max(2, Math.round((rig.dashPower / 100) * 30));
+      c.strokeStyle = FG; c.lineWidth = 1.2;
+      roundRectPath(c, 115.5, 26.5, 7, 33, 3); c.stroke();
+      roundRectPath(c, 117, 58 - rH, 4, rH, 1); c.fill();
+    }
+  }
+
+  function drawPresetPreview(id, cv, now) {
+    const c = cv.getContext('2d');
+    const FG = '#38e8ff';
+    const BG = '#04070d';
+    c.fillStyle = BG;
+    c.fillRect(0, 0, 128, 64);
+
+    let rig = presetRigs.get(id);
+    if (!rig) { rig = makeEyeRig(); presetRigs.set(id, rig); }
+
+    switch (id) {
+      case 0: { // Auto Face preview showcase cycles organically through expressions
+        const cycle = [0, 1, 3, 4, 2, 6, 7, 8, 9, 5];
+        const idx = Math.floor(now / 2600) % cycle.length;
+        const expr = cycle[idx];
+        const gSlot = Math.floor(now / 1500) % 4;
+        const gX = (expr === 0) ? (gSlot === 1 ? -6 : (gSlot === 3 ? 6 : 0)) : 0;
+        renderParametricFaceJS(c, rig, expr, now, gX, 0, expr === 9, 0, FG, BG);
+        break;
+      }
+      case 1:  renderParametricFaceJS(c, rig, 1, now, 0, 0, false, 0, FG, BG); break;
+      case 2:  renderParametricFaceJS(c, rig, 3, now, 0, 0, false, 0, FG, BG); break;
+      case 3:  renderParametricFaceJS(c, rig, 2, now, 0, 0, false, 0, FG, BG); break;
+      case 4:  renderParametricFaceJS(c, rig, 4, now, 0, 0, false, 0, FG, BG); break;
+      case 5:  renderParametricFaceJS(c, rig, 5, now, 0, 0, false, 3.2, FG, BG); break;
+      case 6:  renderParametricFaceJS(c, rig, 6, now, 0, 0, false, 0, FG, BG); break;
+      case 7:  renderParametricFaceJS(c, rig, 7, now, 0, 0, false, 0, FG, BG); break;
+      case 8:  renderParametricFaceJS(c, rig, 8, now, 0, 0, false, 0, FG, BG); break;
+      case 9:  renderParametricFaceJS(c, rig, 9, now, 0, 0, true, 3.2, FG, BG); break;
+      case 10:
+      default: renderRobotDashboardJS(c, rig, now, FG, BG); break;
+    }
+
+    // Subtle LED matrix dot texture over #04070d
+    c.fillStyle = 'rgba(4, 7, 13, 0.18)';
+    for (let y = 0; y < 64; y += 2) c.fillRect(0, y, 128, 1);
+  }
+
+  function studioPreviewFrame(ts) {
+    if (!shouldRunStudioPreviews()) {
+      studioRafId = null;
+      return;
+    }
+    if (ts - lastStudioDrawMs >= 33) { // ~30 FPS parametric OLED studio preview
+      lastStudioDrawMs = ts;
+      presetCanvases.forEach((cv, pid) => drawPresetPreview(pid, cv, ts));
+      slotThumbCanvases.forEach((cv, slot) => {
+        const cached = memPrevCache.get(slot);
+        if (cached && cached.frameCount > 0 && cached.frames.length >= 1024) {
+          const idx = Math.floor((ts * cached.fps) / 1000) % cached.frameCount;
+          drawMonoFrame(cv, cached.frames.subarray(idx * 1024, (idx + 1) * 1024));
+        }
+      });
+    }
+    studioRafId = requestAnimationFrame(studioPreviewFrame);
+  }
+
+  function shouldRunStudioPreviews() {
+    return $('modalOled').classList.contains('open') && oledState.activeTab === 'presets';
+  }
+
+  function syncStudioPreviewLoop() {
+    if (shouldRunStudioPreviews()) {
+      if (studioRafId === null) {
+        lastStudioDrawMs = 0;
+        studioRafId = requestAnimationFrame(studioPreviewFrame);
+      }
+    } else if (studioRafId !== null) {
+      cancelAnimationFrame(studioRafId);
+      studioRafId = null;
+    }
+  }
+
+  // Floating Chat Bar
+  $('btnOpenChat').addEventListener('click', () => {
+    tick(10);
+    const bar = $('chatFloatBar');
+    const opening = bar.classList.contains('hidden');
+    bar.classList.toggle('hidden', !opening);
+    if (opening) {
+      $('inpOledChat').value = oledState.chat || '';
+      $('inpOledChat').focus();
+    }
+  });
+  $('btnChatClose').addEventListener('click', () => {
+    $('chatFloatBar').classList.add('hidden');
+    $('inpOledChat').blur();
+    if (nativeBridge && nativeBridge.setImmersive) nativeBridge.setImmersive();
+  });
+  function submitOledChat() {
+    const text = $('inpOledChat').value.trim();
+    if (!text) {
+      sendOledCmd({ op: 'clear_chat' });
+    } else {
+      sendOledCmd({ op: 'chat', text });
+      showToast('Sent to car OLED', 1300);
+    }
+    $('inpOledChat').blur();
+    if (nativeBridge && nativeBridge.setImmersive) setTimeout(() => nativeBridge.setImmersive(), 80);
+  }
+  $('btnChatSend').addEventListener('click', submitOledChat);
+  $('inpOledChat').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); submitOledChat(); }
+  });
+  $('btnChatClear').addEventListener('click', () => {
+    $('inpOledChat').value = '';
+    sendOledCmd({ op: 'clear_chat' });
+    showToast('Chat cleared', 1200);
+  });
+
+  // OLED Studio Tabs & Modal Open/Close
+  $('btnOpenOled').addEventListener('click', () => {
+    tick(12);
+    $('modalOled').classList.add('open');
+    renderPxCanvas();
+    refreshOledList();
+    syncStudioPreviewLoop();
+  });
+  $('btnCloseOled').addEventListener('click', closeModals);
+  $('modalOled').addEventListener('click', e => { if (e.target === $('modalOled')) closeModals(); });
+  $('btnOledRefresh').addEventListener('click', refreshOledList);
+
+  document.querySelectorAll('.oled-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const t = btn.dataset.tab;
+      oledState.activeTab = t;
+      document.querySelectorAll('.oled-tab').forEach(b => b.classList.toggle('active', b === btn));
+      $('tabOledPresets').classList.toggle('hidden', t !== 'presets');
+      $('tabOledDraw').classList.toggle('hidden', t !== 'draw');
+      $('tabOledConv').classList.toggle('hidden', t !== 'conv');
+      if (t !== 'draw') stopPxPlay();
+      if (t !== 'conv') stopConvPlay();
+      syncStudioPreviewLoop();
+    });
+  });
+
+  // Helper: Draw 1-bit packed 128x64 frame in OLED blue/black
+  function drawMonoFrame(targetCanvas, u8) {
+    const c = targetCanvas.getContext('2d');
+    const imgData = c.createImageData(128, 64);
+    const d = imgData.data;
+    for (let y = 0; y < 64; y++) {
+      for (let x = 0; x < 128; x++) {
+        const bit = (u8[y * 16 + (x >> 3)] >> (7 - (x & 7))) & 1;
+        const p = (y * 128 + x) * 4;
+        if (bit) {
+          d[p] = 72; d[p + 1] = 202; d[p + 2] = 255; d[p + 3] = 255;
+        } else {
+          d[p] = 3; d[p + 1] = 6; d[p + 2] = 13; d[p + 3] = 255;
+        }
+      }
+    }
+    c.putImageData(imgData, 0, 0);
+  }
+
+  // ---------- Tab 2: Pixel Animator ----------
+  const pxCanvas = $('pxCanvas');
+  const pxFrames = [new Uint8Array(1024)];
+  let pxIdx = 0;
+  let pxTool = 'draw';
+  let pxBrush = 2;
+  let pxMirror = false;
+  let pxFps = 8;
+  let pxPlayTimer = null;
+  let pxDrawing = false;
+
+  function renderPxCanvas() {
+    drawMonoFrame(pxCanvas, pxFrames[pxIdx]);
+    $('lblPxFrame').textContent = `${pxIdx + 1} / ${pxFrames.length}`;
+  }
+  function stopPxPlay() {
+    clearInterval(pxPlayTimer);
+    pxPlayTimer = null;
+    $('btnPxPlay').textContent = 'Play';
+  }
+  function setPxBrushPixel(u8, x, y, on) {
+    if (x < 0 || x >= 128 || y < 0 || y >= 64) return;
+    const idx = y * 16 + (x >> 3);
+    const mask = 1 << (7 - (x & 7));
+    if (on) u8[idx] |= mask; else u8[idx] &= ~mask;
+  }
+  function paintPxAt(clientX, clientY) {
+    const r = pxCanvas.getBoundingClientRect();
+    const cx = Math.floor(((clientX - r.left) / r.width) * 128);
+    const cy = Math.floor(((clientY - r.top) / r.height) * 64);
+    const on = (pxTool === 'draw');
+    const frame = pxFrames[pxIdx];
+    const lo = -Math.floor((pxBrush - 1) / 2);
+    const hi = lo + pxBrush;
+    for (let dy = lo; dy < hi; dy++) {
+      for (let dx = lo; dx < hi; dx++) {
+        setPxBrushPixel(frame, cx + dx, cy + dy, on);
+        if (pxMirror) setPxBrushPixel(frame, 127 - (cx + dx), cy + dy, on);
+      }
+    }
+    renderPxCanvas();
+  }
+  pxCanvas.addEventListener('pointerdown', e => {
+    e.preventDefault(); stopPxPlay(); pxDrawing = true;
+    try { pxCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    paintPxAt(e.clientX, e.clientY);
+  });
+  pxCanvas.addEventListener('pointermove', e => { if (pxDrawing) paintPxAt(e.clientX, e.clientY); });
+  pxCanvas.addEventListener('pointerup', () => { pxDrawing = false; });
+  pxCanvas.addEventListener('pointercancel', () => { pxDrawing = false; });
+
+  $('btnToolDraw').onclick = () => { pxTool = 'draw'; $('btnToolDraw').classList.add('active'); $('btnToolErase').classList.remove('active'); };
+  $('btnToolErase').onclick = () => { pxTool = 'erase'; $('btnToolErase').classList.add('active'); $('btnToolDraw').classList.remove('active'); };
+  $('btnBrushSz').onclick = () => {
+    pxBrush = pxBrush === 1 ? 2 : (pxBrush === 2 ? 4 : 1);
+    $('btnBrushSz').textContent = `Brush: ${pxBrush}px`;
+  };
+  $('btnMirrorX').onclick = () => { pxMirror = !pxMirror; $('btnMirrorX').classList.toggle('active', pxMirror); };
+  $('btnPxInvert').onclick = () => {
+    const f = pxFrames[pxIdx];
+    for (let i = 0; i < 1024; i++) f[i] ^= 0xFF;
+    renderPxCanvas();
+  };
+  $('btnPxClear').onclick = () => { pxFrames[pxIdx].fill(0); renderPxCanvas(); };
+  $('btnPxPrev').onclick = () => { stopPxPlay(); pxIdx = (pxIdx - 1 + pxFrames.length) % pxFrames.length; renderPxCanvas(); };
+  $('btnPxNext').onclick = () => { stopPxPlay(); pxIdx = (pxIdx + 1) % pxFrames.length; renderPxCanvas(); };
+  $('btnPxAdd').onclick = () => {
+    stopPxPlay();
+    if (pxFrames.length >= 80) { showToast('Max 80 frames'); return; }
+    pxFrames.splice(pxIdx + 1, 0, new Uint8Array(1024));
+    pxIdx++; renderPxCanvas();
+  };
+  $('btnPxDup').onclick = () => {
+    stopPxPlay();
+    if (pxFrames.length >= 80) { showToast('Max 80 frames'); return; }
+    pxFrames.splice(pxIdx + 1, 0, new Uint8Array(pxFrames[pxIdx]));
+    pxIdx++; renderPxCanvas();
+  };
+  $('btnPxDel').onclick = () => {
+    stopPxPlay();
+    if (pxFrames.length <= 1) { pxFrames[0].fill(0); renderPxCanvas(); return; }
+    pxFrames.splice(pxIdx, 1);
+    if (pxIdx >= pxFrames.length) pxIdx = pxFrames.length - 1;
+    renderPxCanvas();
+  };
+  $('rngPxFps').oninput = e => {
+    pxFps = +e.target.value;
+    $('lblPxFps').textContent = pxFps;
+    if (pxPlayTimer) { stopPxPlay(); $('btnPxPlay').click(); }
+  };
+  $('btnPxPlay').onclick = () => {
+    if (pxPlayTimer) { stopPxPlay(); return; }
+    $('btnPxPlay').textContent = 'Pause';
+    pxPlayTimer = setInterval(() => {
+      pxIdx = (pxIdx + 1) % pxFrames.length;
+      renderPxCanvas();
+    }, Math.round(1000 / pxFps));
+  };
+  $('btnPxUpload').onclick = () => {
+    stopPxPlay();
+    uploadPackedAnimation($('inpPxSlot').value, pxFps, pxFrames);
+  };
+
+  // ---------- Tab 3: Video / GIF / Image Converter ----------
+  const convPreview = $('convPreview');
+  const convWork = document.createElement('canvas');
+  convWork.width = 128; convWork.height = 64;
+  const convWorkCtx = convWork.getContext('2d', { willReadFrequently: true });
+
+  const convOpt = { start: 0, dur: 3.0, fps: 8, bri: 0, con: 20, thr: 128, dither: true, fit: false, invert: false };
+  let convSourceKind = null; // 'video' | 'gif' | 'image'
+  let convSourceFile = null;
+  let convSourceUrl = null;
+  let convFrames = [];
+  let convPlayTimer = null;
+  let convPlayIdx = 0;
+
+  function stopConvPlay() {
+    clearInterval(convPlayTimer);
+    convPlayTimer = null;
+    $('btnConvPlay').textContent = 'Play Preview';
+  }
+
+  function convertCurrentWorkCanvasToMono() {
+    const imgD = convWorkCtx.getImageData(0, 0, 128, 64).data;
+    const gray = new Float32Array(128 * 64);
+    const factor = (259 * (convOpt.con + 255)) / (255 * (259 - convOpt.con + 1e-6));
+    for (let i = 0; i < 128 * 64; i++) {
+      let lum = 0.299 * imgD[i * 4] + 0.587 * imgD[i * 4 + 1] + 0.114 * imgD[i * 4 + 2];
+      lum = factor * (lum - 128) + 128 + convOpt.bri;
+      if (convOpt.invert) lum = 255 - lum;
+      gray[i] = Math.max(0, Math.min(255, lum));
+    }
+    const out = new Uint8Array(1024);
+    if (convOpt.dither) {
+      for (let y = 0; y < 64; y++) {
+        for (let x = 0; x < 128; x++) {
+          const i = y * 128 + x;
+          const oldP = gray[i];
+          const newP = oldP >= 128 ? 255 : 0;
+          if (newP) out[y * 16 + (x >> 3)] |= (1 << (7 - (x & 7)));
+          const err = oldP - newP;
+          if (x + 1 < 128) gray[i + 1] += err * (7 / 16);
+          if (y + 1 < 64) {
+            if (x > 0) gray[i + 127] += err * (3 / 16);
+            gray[i + 128] += err * (5 / 16);
+            if (x + 1 < 128) gray[i + 129] += err * (1 / 16);
+          }
+        }
+      }
+    } else {
+      for (let y = 0; y < 64; y++) {
+        for (let x = 0; x < 128; x++) {
+          if (gray[y * 128 + x] >= convOpt.thr) {
+            out[y * 16 + (x >> 3)] |= (1 << (7 - (x & 7)));
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function drawSourceToWork(src, sw, sh) {
+    convWorkCtx.fillStyle = '#000';
+    convWorkCtx.fillRect(0, 0, 128, 64);
+    const scale = convOpt.fit ? Math.min(128 / sw, 64 / sh) : Math.max(128 / sw, 64 / sh);
+    const dw = sw * scale, dh = sh * scale;
+    const dx = (128 - dw) / 2, dy = (64 - dh) / 2;
+    convWorkCtx.drawImage(src, dx, dy, dw, dh);
+    return convertCurrentWorkCanvasToMono();
+  }
+
+  async function extractConverterFrames() {
+    if (!convSourceFile) { showToast('Pick a video or GIF first'); return; }
+    stopConvPlay();
+    convFrames = [];
+    $('lblConvCount').textContent = 'Working...';
+
+    try {
+      if (convSourceKind === 'gif' && typeof ImageDecoder === 'function') {
+        const buf = await convSourceFile.arrayBuffer();
+        const dec = new ImageDecoder({ data: buf, type: 'image/gif' });
+        await dec.tracks.ready;
+        const nTotal = Math.min(80, dec.tracks.selectedTrack ? dec.tracks.selectedTrack.frameCount : 1);
+        for (let i = 0; i < nTotal; i++) {
+          const res = await dec.decode({ frameIndex: i });
+          convFrames.push(drawSourceToWork(res.image, res.image.displayWidth || res.image.codedWidth, res.image.displayHeight || res.image.codedHeight));
+          res.image.close();
+        }
+        dec.close();
+      } else if (convSourceKind === 'video') {
+        const vid = document.createElement('video');
+        vid.muted = true; vid.playsInline = true; vid.preload = 'auto';
+        vid.setAttribute('playsinline', '');
+        vid.setAttribute('webkit-playsinline', '');
+        vid.src = convSourceUrl;
+        await new Promise((resolve, reject) => {
+          vid.onloadedmetadata = resolve;
+          vid.onerror = reject;
+        });
+        const maxDur = Math.max(0.5, isFinite(vid.duration) ? vid.duration : 8);
+        const tStart = Math.min(convOpt.start, Math.max(0, maxDur - 0.5));
+        const tEnd = Math.min(maxDur, tStart + convOpt.dur);
+        const count = Math.max(1, Math.min(80, Math.round((tEnd - tStart) * convOpt.fps)));
+        for (let i = 0; i < count; i++) {
+          const t = tStart + (i / convOpt.fps);
+          vid.currentTime = Math.min(maxDur - 0.02, t);
+          await new Promise(r => { vid.onseeked = r; setTimeout(r, 400); });
+          convFrames.push(drawSourceToWork(vid, vid.videoWidth || 128, vid.videoHeight || 64));
+        }
+      } else {
+        const bmp = await createImageBitmap(convSourceFile);
+        convFrames.push(drawSourceToWork(bmp, bmp.width, bmp.height));
+        bmp.close();
+      }
+    } catch (e) {
+      showToast('Decode failed: ' + (e && e.message ? e.message : 'unsupported'));
+    }
+
+    $('lblConvCount').textContent = `${convFrames.length} frames`;
+    if (convFrames.length > 0) {
+      convPlayIdx = 0;
+      drawMonoFrame(convPreview, convFrames[0]);
+      if (convFrames.length > 1) $('btnConvPlay').click();
+    }
+  }
+
+  $('btnPickMedia').onclick = () => $('inpMediaFile').click();
+  $('inpMediaFile').onchange = e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (convSourceUrl) { try { URL.revokeObjectURL(convSourceUrl); } catch (_) {} }
+    convSourceFile = f;
+    convSourceUrl = URL.createObjectURL(f);
+    if (f.type.startsWith('video/')) convSourceKind = 'video';
+    else if (f.type === 'image/gif' || /\.gif$/i.test(f.name)) convSourceKind = 'gif';
+    else convSourceKind = 'image';
+    extractConverterFrames();
+  };
+
+  $('btnConvPlay').onclick = () => {
+    if (convPlayTimer) { stopConvPlay(); return; }
+    if (convFrames.length === 0) return;
+    $('btnConvPlay').textContent = 'Pause';
+    convPlayTimer = setInterval(() => {
+      convPlayIdx = (convPlayIdx + 1) % convFrames.length;
+      drawMonoFrame(convPreview, convFrames[convPlayIdx]);
+    }, Math.round(1000 / convOpt.fps));
+  };
+  $('btnConvExtract').onclick = extractConverterFrames;
+  $('rngConvStart').oninput = e => { convOpt.start = +e.target.value; $('lblConvStart').textContent = convOpt.start.toFixed(1) + 's'; };
+  $('rngConvDur').oninput = e => { convOpt.dur = +e.target.value; $('lblConvDur').textContent = convOpt.dur.toFixed(1) + 's'; };
+  $('rngConvFps').oninput = e => { convOpt.fps = +e.target.value; $('lblConvFps').textContent = convOpt.fps; };
+  $('rngConvBri').oninput = e => { convOpt.bri = +e.target.value; $('lblConvBri').textContent = convOpt.bri; };
+  $('rngConvCon').oninput = e => { convOpt.con = +e.target.value; $('lblConvCon').textContent = convOpt.con; };
+  $('rngConvThr').oninput = e => { convOpt.thr = +e.target.value; $('lblConvThr').textContent = convOpt.thr; };
+  $('btnConvMode').onclick = () => {
+    convOpt.dither = !convOpt.dither;
+    $('btnConvMode').textContent = convOpt.dither ? 'Mode: Floyd-Steinberg Dither' : 'Mode: Crisp Threshold';
+    $('rowConvThresh').style.opacity = convOpt.dither ? '0.45' : '1';
+  };
+  $('rowConvThresh').style.opacity = '0.45';
+  $('btnConvFit').onclick = () => {
+    convOpt.fit = !convOpt.fit;
+    $('btnConvFit').textContent = convOpt.fit ? 'Crop: Fit' : 'Crop: Fill';
+  };
+  $('btnConvInv').onclick = () => {
+    convOpt.invert = !convOpt.invert;
+    $('btnConvInv').classList.toggle('active', convOpt.invert);
+  };
+  $('btnConvUpload').onclick = () => {
+    stopConvPlay();
+    uploadPackedAnimation($('inpConvSlot').value, convOpt.fps, convFrames);
+  };
+
+  syncLightsUI();
+  syncSettingsUI();
+  showScreen('menu');
+  if (nativeBridge && nativeBridge.setAppMode) {
+    try { nativeBridge.setAppMode('menu'); } catch (_) {}
+  }
+})();
+</script>
+</body>
+</html>
