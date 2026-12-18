@@ -365,9 +365,10 @@ final class ViewController: UIViewController, WKScriptMessageHandler, WKNavigati
         evalJsSafe("window.onNativeTransport && window.onNativeTransport(\(connected ? "true" : "false"),\(safeMode),\(safeLabel));")
     }
 
-    func onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Bool, batPct: Int, batV: Float) {
+    func onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Bool, batPct: Int, batV: Float, camLedOn: Bool?) {
         let vFmt = String(format: "%.2f", batV)
-        evalJsSafe("window.onNativeTelemetry && window.onNativeTelemetry(\(leftPct),\(rightPct),\(smokeOn ? "true" : "false"),\(batPct),\(vFmt));")
+        let camLit = camLedOn.map { $0 ? "true" : "false" } ?? "undefined"
+        evalJsSafe("window.onNativeTelemetry && window.onNativeTelemetry(\(leftPct),\(rightPct),\(smokeOn ? "true" : "false"),\(batPct),\(vFmt),\(camLit));")
     }
 
     func onWifiStatus(json: String) {

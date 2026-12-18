@@ -43,7 +43,7 @@ class BleCarController(
 
     interface Listener {
         fun onTransportChanged(connected: Boolean, mode: String, label: String)
-        fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean, batPct: Int, batV: Float)
+        fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean, batPct: Int, batV: Float, camLedOn: Boolean? = null)
         fun onWifiStatus(json: String)
         fun onOledStatus(json: String)
         fun onOledUploadProgress(pct: Int, msg: String)
@@ -125,9 +125,9 @@ class BleCarController(
         }
     }
 
-    private fun notifyTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean, batPct: Int = 0, batV: Float = 0f) {
+    private fun notifyTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean, batPct: Int = 0, batV: Float = 0f, camLedOn: Boolean? = null) {
         try {
-            listener.onTelemetry(leftPct, rightPct, smokeOn, batPct, batV)
+            listener.onTelemetry(leftPct, rightPct, smokeOn, batPct, batV, camLedOn)
         } catch (_: Throwable) {
         }
     }
@@ -518,7 +518,8 @@ class BleCarController(
             val batMv = (data[4].toInt() and 0xFF) or ((data[5].toInt() and 0xFF) shl 8)
             batV = batMv / 1000.0f
         }
-        notifyTelemetry(leftPct, rightPct, smokeOn, batPct, batV)
+        val camLedOn: Boolean? = if (data.size >= 7) ((data[6].toInt() and 0x01) != 0) else null
+        notifyTelemetry(leftPct, rightPct, smokeOn, batPct, batV, camLedOn)
     }
 
     @SuppressLint("MissingPermission")
@@ -733,6 +734,8 @@ class BleCarController(
         val stopAll = (flags and 0x02) != 0
         val smoke = (flags and 0x01) != 0
         val center = (flags and 0x04) != 0
+        val lights = (flags shr 3) and 0x03
+        val camLed = (flags and 0x20) != 0
         val now = System.currentTimeMillis()
         if (!stopAll && !center && (httpSending.get() || now - lastHttpTxMs < 42L)) {
             return
@@ -747,12 +750,15 @@ class BleCarController(
                 } else {
                     String.format(
                         Locale.US,
-                        "%s/cmd?x=%.2f&y=%.2f&spd=%d&smoke=%d&pan=%d&tilt=%d%s",
+                        "%s/cmd?x=%.2f&y=%.2f&spd=%d&smoke=%d&lights=%d&cam_led=%d&flags=%d&pan=%d&tilt=%d%s",
                         WIFI_CAR_BASE,
                         x / 100.0,
                         y / 100.0,
                         speedPct,
                         if (smoke) 1 else 0,
+                        lights,
+                        if (camLed) 1 else 0,
+                        flags,
                         panDeg,
                         tiltDeg,
                         if (center) "&center=1" else ""
@@ -879,7 +885,10 @@ class BleCarController(
             val s = obj.optInt("smoke", 0) == 1 || obj.optBoolean("smoke", false)
             val bp = obj.optInt("bat_pct", 0).coerceIn(0, 100)
             val bv = obj.optDouble("bat_v", 0.0).toFloat()
-            notifyTelemetry(l, r, s, bp, bv)
+            val camLedOn: Boolean? = if (obj.has("cam_led")) {
+                (obj.optInt("cam_led", 0) == 1 || obj.optBoolean("cam_led", false))
+            } else null
+            notifyTelemetry(l, r, s, bp, bv, camLedOn)
         } catch (_: Throwable) {
         }
     }

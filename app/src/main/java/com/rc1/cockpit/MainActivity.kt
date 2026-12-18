@@ -262,9 +262,14 @@ class MainActivity : AppCompatActivity(), BleCarController.Listener {
         evalJsSafe("window.onNativeTransport && window.onNativeTransport($connected,$safeMode,$safeLabel);")
     }
 
-    override fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean, batPct: Int, batV: Float) {
+    override fun onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Boolean, batPct: Int, batV: Float, camLedOn: Boolean?) {
         val vFmt = String.format(java.util.Locale.US, "%.2f", batV)
-        evalJsSafe("window.onNativeTelemetry && window.onNativeTelemetry($leftPct,$rightPct,$smokeOn,$batPct,$vFmt);")
+        val camLit = when (camLedOn) {
+            true -> "true"
+            false -> "false"
+            null -> "undefined"
+        }
+        evalJsSafe("window.onNativeTelemetry && window.onNativeTelemetry($leftPct,$rightPct,$smokeOn,$batPct,$vFmt,$camLit);")
     }
 
     override fun onWifiStatus(json: String) {

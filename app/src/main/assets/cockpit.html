@@ -1211,7 +1211,7 @@
     box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
   }
 
-  /* -------- BOTTOM CENTER MATTE DOCK (LIGHTS + SMOKE + STOP) -------- */
+  /* -------- BOTTOM CENTER MATTE DOCK (LIGHTS + CAM LED + SMOKE + STOP) -------- */
   .bottom-dock {
     position: absolute;
     left: 50%;
@@ -1230,8 +1230,8 @@
 
   .dock-btn {
     height: 38px;
-    min-width: 86px;
-    padding: 0 13px;
+    min-width: 74px;
+    padding: 0 10px;
     border-radius: 10px;
     border: 1px solid #2b3240;
     background: linear-gradient(180deg, #212632 0%, #151921 100%);
@@ -1239,10 +1239,10 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    font-size: 11px;
+    gap: 5px;
+    font-size: 10.5px;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.07em;
     white-space: nowrap;
     cursor: pointer;
     transition: transform 0.11s ease, background 0.14s ease, border-color 0.14s ease;
@@ -1250,9 +1250,9 @@
 
   #screenCockpit.mode-nocam .dock-btn {
     height: 44px;
-    min-width: 96px;
-    padding: 0 14px;
-    font-size: 12px;
+    min-width: 84px;
+    padding: 0 12px;
+    font-size: 11.5px;
     border-radius: 12px;
   }
 
@@ -1276,6 +1276,13 @@
   @keyframes lightPulse {
     0%, 100% { opacity: 1; box-shadow: 0 0 14px rgba(245, 158, 11, 0.35); }
     50% { opacity: 0.48; box-shadow: none; }
+  }
+
+  .dock-btn.camled.on {
+    background: linear-gradient(180deg, #0891b2 0%, #0e7490 100%);
+    border-color: rgba(103, 232, 249, 0.78);
+    color: #ecfeff;
+    box-shadow: 0 0 14px rgba(34, 211, 238, 0.34);
   }
 
   .dock-btn.smoke.on {
@@ -1728,6 +1735,10 @@
       <svg viewBox="0 0 24 24"><path d="M9 6a6 6 0 0 0 0 12h2V6H9Z"/><path d="M15 8h5M15 12h6M15 16h5"/></svg>
       <span id="lblLights">LIGHTS</span>
     </button>
+    <button id="btnCamLed" class="dock-btn camled" type="button">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/></svg>
+      <span id="lblCamLed">CAM LED</span>
+    </button>
     <button id="btnSmoke" class="dock-btn smoke" type="button">
       <svg viewBox="0 0 24 24"><path d="M5 17h9a4 4 0 1 0-1-7.87A5.5 5.5 0 0 0 2.5 11.5"/><path d="M8 21h7"/></svg>
       <span>SMOKE</span>
@@ -2031,7 +2042,8 @@
   }
 
   let currentScreen = 'menu';
-  const state = { x: 0, y: 0, smoke: false, lights: 0, pan: 90, tilt: 90 };
+  const state = { x: 0, y: 0, smoke: false, lights: 0, camLed: false, pan: 90, tilt: 90 };
+  let lastCamLedCmdAt = 0;
   const link = { connected: false, mode: 'none', label: 'Connect Car', espOnline: false, camLive: false, fps: 0 };
   const videoSize = { w: 640, h: 480 };
 
@@ -2247,11 +2259,44 @@
     else badge.classList.add('low');
   }
 
-  window.onNativeTelemetry = function (leftPct, rightPct, smokeOn, batPct, batV) {
+  function syncCamLedUI() {
+    const btn = $('btnCamLed');
+    const lbl = $('lblCamLed');
+    if (!btn || !lbl) return;
+    btn.classList.toggle('on', !!state.camLed);
+    lbl.textContent = state.camLed ? 'CAM ON' : 'CAM LED';
+  }
+
+  function applyRemoteStateFlags(d) {
+    if (!d) return;
+    if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+    if (typeof d.smoke !== 'undefined' && (performance.now() - lastCamLedCmdAt > 400)) {
+      const sOn = !!Number(d.smoke);
+      if (state.smoke !== sOn) {
+        state.smoke = sOn;
+        $('btnSmoke').classList.toggle('on', state.smoke);
+      }
+    }
+    if (typeof d.cam_led !== 'undefined' && (performance.now() - lastCamLedCmdAt > 650)) {
+      const clOn = !!Number(d.cam_led);
+      if (state.camLed !== clOn) {
+        state.camLed = clOn;
+        syncCamLedUI();
+      }
+    }
+  }
+
+  window.onNativeTelemetry = function (leftPct, rightPct, smokeOn, batPct, batV, camLedOn) {
     updateMotorMeters(leftPct, rightPct);
     if (typeof smokeOn === 'boolean' && state.smoke !== smokeOn) {
       state.smoke = smokeOn;
       $('btnSmoke').classList.toggle('on', state.smoke);
+    }
+    if (typeof camLedOn === 'boolean' && (performance.now() - lastCamLedCmdAt > 650)) {
+      if (state.camLed !== camLedOn) {
+        state.camLed = camLedOn;
+        syncCamLedUI();
+      }
     }
     if (typeof batV !== 'undefined') {
       updateBatteryUI(batPct, batV);
@@ -2512,7 +2557,7 @@
           }
           if (d) {
             updateMotorMeters(d.l || 0, d.r || 0);
-            if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+            applyRemoteStateFlags(d);
           }
         }
       } catch (_) {}
@@ -2533,7 +2578,7 @@
         showToast('Connected via Wi-Fi (192.168.4.1)');
         if (d) {
           updateMotorMeters(d.l || 0, d.r || 0);
-          if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+          applyRemoteStateFlags(d);
         }
         refreshOledList();
         return;
@@ -2560,7 +2605,7 @@
           const d = await res.json();
           link.espOnline = !!(d.esp32Online || (d.relay && d.relay.esp_online));
           if (d.cameraOnline && d.cameraFps) link.fps = d.cameraFps;
-          if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+          applyRemoteStateFlags(d);
           renderStatusPill();
         }
       } catch (_) {}
@@ -2589,7 +2634,7 @@
     const spd = Math.max(30, Math.min(100, Math.round(cfg.speed)));
     const pan = Math.max(15, Math.min(165, Math.round(cfg.invPan ? (180 - state.pan) : state.pan)));
     const tilt = Math.max(15, Math.min(165, Math.round(cfg.invTilt ? (180 - state.tilt) : state.tilt)));
-    const flags = (state.smoke ? 1 : 0) | (forceStop ? 2 : 0) | (forceCenter ? 4 : 0) | ((state.lights & 3) << 3);
+    const flags = (state.smoke ? 1 : 0) | (forceStop ? 2 : 0) | (forceCenter ? 4 : 0) | ((state.lights & 3) << 3) | (state.camLed ? 32 : 0);
     return { x, y, spd, flags, pan, tilt };
   }
 
@@ -2607,10 +2652,11 @@
     const smoke = (pkt.flags & 1) !== 0 ? 1 : 0;
     const center = (pkt.flags & 4) !== 0;
     const lights = (pkt.flags >> 3) & 3;
+    const camLed = (pkt.flags & 32) !== 0 ? 1 : 0;
     const base = browserCarBase();
     const url = stopAll
       ? `${base}/stop`
-      : `${base}/cmd?x=${(pkt.x / 100).toFixed(2)}&y=${(pkt.y / 100).toFixed(2)}&spd=${pkt.spd}&smoke=${smoke}&lights=${lights}&pan=${pkt.pan}&tilt=${pkt.tilt}${center ? '&center=1' : ''}`;
+      : `${base}/cmd?x=${(pkt.x / 100).toFixed(2)}&y=${(pkt.y / 100).toFixed(2)}&spd=${pkt.spd}&smoke=${smoke}&lights=${lights}&cam_led=${camLed}&flags=${pkt.flags}&pan=${pkt.pan}&tilt=${pkt.tilt}${center ? '&center=1' : ''}`;
     const ctrl = new AbortController();
     const tid = setTimeout(() => ctrl.abort(), 900);
     fetch(url, { cache: 'no-store', signal: ctrl.signal })
@@ -2624,7 +2670,7 @@
             renderStatusPill();
           }
           updateMotorMeters(d.l || 0, d.r || 0);
-          if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+          applyRemoteStateFlags(d);
         }
       })
       .catch(() => {})
@@ -2639,22 +2685,22 @@
       });
   }
 
-  function pushCommand(forceStop = false, forceCenter = false) {
+  function pushCommand(forceStop = false, forceCenter = false, urgent = false) {
     if (currentScreen === 'menu' || currentScreen === 'online_setup') return;
     const now = performance.now();
     const minInterval = currentScreen === 'online' ? 85 : 35;
-    if (!forceStop && !forceCenter && (now - lastCmdAt) < minInterval) return;
+    if (!forceStop && !forceCenter && !urgent && (now - lastCmdAt) < minInterval) return;
     lastCmdAt = now;
 
     const pkt = buildPacket(forceStop, forceCenter);
     if (currentScreen === 'online') {
-      dispatchOnlineCmd(pkt, forceStop || forceCenter);
+      dispatchOnlineCmd(pkt, forceStop || forceCenter || urgent);
     } else if (nativeBridge && nativeBridge.sendCommand) {
       try {
         nativeBridge.sendCommand(pkt.x, pkt.y, pkt.spd, pkt.flags, pkt.pan, pkt.tilt);
       } catch (_) {}
     } else if (currentScreen === 'wifi_lr') {
-      dispatchBrowserWifiCmd(pkt, forceStop || forceCenter);
+      dispatchBrowserWifiCmd(pkt, forceStop || forceCenter || urgent);
     }
   }
 
@@ -2681,7 +2727,7 @@
           link.espOnline = d.esp_online;
           renderStatusPill();
         }
-        if (typeof d.bat_v !== 'undefined') updateBatteryUI(d.bat_pct, d.bat_v);
+        applyRemoteStateFlags(d);
       }
     }).catch(() => {}).finally(() => {
       clearTimeout(tid);
@@ -3173,14 +3219,23 @@
     tick(15);
     const names = ['Headlights: OFF', 'Headlights: ON', 'Headlights: BLINK'];
     showToast(names[state.lights], 1200);
-    pushCommand(false, false);
+    pushCommand(false, false, true);
+  });
+
+  $('btnCamLed').addEventListener('click', () => {
+    state.camLed = !state.camLed;
+    lastCamLedCmdAt = performance.now();
+    syncCamLedUI();
+    tick(15);
+    showToast(state.camLed ? 'Cam Night LED: ON' : 'Cam Night LED: OFF', 1200);
+    pushCommand(false, false, true);
   });
 
   $('btnSmoke').addEventListener('click', () => {
     state.smoke = !state.smoke;
     $('btnSmoke').classList.toggle('on', state.smoke);
     tick(16);
-    pushCommand(false, false);
+    pushCommand(false, false, true);
   });
 
   $('btnStop').addEventListener('click', () => {

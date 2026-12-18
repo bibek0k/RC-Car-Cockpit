@@ -3,7 +3,7 @@ import CoreBluetooth
 
 protocol BleCarControllerListener: AnyObject {
     func onTransportChanged(connected: Bool, mode: String, label: String)
-    func onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Bool, batPct: Int, batV: Float)
+    func onTelemetry(leftPct: Int, rightPct: Int, smokeOn: Bool, batPct: Int, batV: Float, camLedOn: Bool?)
     func onWifiStatus(json: String)
     func onOledStatus(json: String)
     func onOledUploadProgress(pct: Int, msg: String)
@@ -447,7 +447,8 @@ final class BleCarController: NSObject, CBCentralManagerDelegate, CBPeripheralDe
             let batMv = Int(data[4]) | (Int(data[5]) << 8)
             batV = Float(batMv) / 1000.0
         }
-        notifyTelemetry(leftPct: leftPct, rightPct: rightPct, smokeOn: smokeOn, batPct: batPct, batV: batV)
+        let camLedOn: Bool? = data.count >= 7 ? ((data[6] & 0x01) != 0) : nil
+        notifyTelemetry(leftPct: leftPct, rightPct: rightPct, smokeOn: smokeOn, batPct: batPct, batV: batV, camLedOn: camLedOn)
     }
 
     private func parseWifiJsonTelemetry(_ body: String) {
@@ -458,7 +459,8 @@ final class BleCarController: NSObject, CBCentralManagerDelegate, CBPeripheralDe
         let smoke = ((obj["smoke"] as? NSNumber)?.intValue ?? 0) != 0
         let batPct = (obj["bat_pct"] as? NSNumber)?.intValue ?? 0
         let batV = (obj["bat_v"] as? NSNumber)?.floatValue ?? 0.0
-        notifyTelemetry(leftPct: l, rightPct: r, smokeOn: smoke, batPct: batPct, batV: batV)
+        let camLedOn: Bool? = (obj["cam_led"] as? NSNumber).map { $0.intValue != 0 } ?? (obj["cam_led"] as? Bool)
+        notifyTelemetry(leftPct: l, rightPct: r, smokeOn: smoke, batPct: batPct, batV: batV, camLedOn: camLedOn)
     }
 
     private func handleBlePreviewPacket(_ jsonText: String) {
@@ -583,6 +585,7 @@ final class BleCarController: NSObject, CBCentralManagerDelegate, CBPeripheralDe
         let smoke = (flags & 0x01) != 0
         let center = (flags & 0x04) != 0
         let lights = (flags >> 3) & 0x03
+        let camLed = (flags & 0x20) != 0
         let now = BleCarController.nowMs()
 
         httpStateLock.lock()
@@ -609,7 +612,7 @@ final class BleCarController: NSObject, CBCentralManagerDelegate, CBPeripheralDe
             } else {
                 let xF = String(format: "%.2f", Double(x) / 100.0)
                 let yF = String(format: "%.2f", Double(y) / 100.0)
-                urlStr = "\(BleCarController.wifiCarBase)/cmd?x=\(xF)&y=\(yF)&spd=\(speedPct)&smoke=\(smoke ? 1 : 0)&lights=\(lights)&flags=\(flags)&pan=\(panDeg)&tilt=\(tiltDeg)\(center ? "&center=1" : "")"
+                urlStr = "\(BleCarController.wifiCarBase)/cmd?x=\(xF)&y=\(yF)&spd=\(speedPct)&smoke=\(smoke ? 1 : 0)&lights=\(lights)&cam_led=\(camLed ? 1 : 0)&flags=\(flags)&pan=\(panDeg)&tilt=\(tiltDeg)\(center ? "&center=1" : "")"
             }
             guard let url = URL(string: urlStr) else { return }
             var req = URLRequest(url: url, timeoutInterval: 0.7)
@@ -1079,8 +1082,8 @@ final class BleCarController: NSObject, CBCentralManagerDelegate, CBPeripheralDe
         listener?.onTransportChanged(connected: connected, mode: mode, label: label)
     }
 
-    private func notifyTelemetry(leftPct: Int, rightPct: Int, smokeOn: Bool, batPct: Int, batV: Float) {
-        listener?.onTelemetry(leftPct: leftPct, rightPct: rightPct, smokeOn: smokeOn, batPct: batPct, batV: batV)
+    private func notifyTelemetry(leftPct: Int, rightPct: Int, smokeOn: Bool, batPct: Int, batV: Float, camLedOn: Bool? = nil) {
+        listener?.onTelemetry(leftPct: leftPct, rightPct: rightPct, smokeOn: smokeOn, batPct: batPct, batV: batV, camLedOn: camLedOn)
     }
 
     private func notifyWifiStatus(_ json: String) {
