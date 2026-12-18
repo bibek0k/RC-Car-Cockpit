@@ -3383,7 +3383,13 @@
     { id: 7, name: 'Sleepy', sub: 'Peaceful u u crescents' },
     { id: 8, name: 'Crying', sub: '4s waterfall cycle' },
     { id: 9, name: 'Angry Turbo', sub: '2-stage V fierce eyes' },
-    { id: 10, name: 'Dashboard', sub: 'Animated robot HUD' }
+    { id: 10, name: 'Dashboard', sub: 'Animated robot HUD' },
+    { id: 11, name: 'Curious', sub: 'Wide alert scanning' },
+    { id: 12, name: 'Cozy Pet', sub: 'Blissful eyes + sparkles' },
+    { id: 13, name: 'Ecstatic', sub: 'Heart eyes + joy' },
+    { id: 14, name: 'Shy Blush', sub: 'Shy squint + blush' },
+    { id: 15, name: 'Sleep Zzz', sub: 'Closed eyes + Zzz' },
+    { id: 16, name: 'Low Batt', sub: 'Dizzy tired + alert' }
   ];
 
   const oledState = { mode: 'preset:0', chat: '', free: 0, total: 0, slots: [], uploading: false, activeTab: 'presets' };
@@ -4021,6 +4027,80 @@
     }
   }
 
+  function drawSparklesJS(c, timeSec, FG) {
+    const sx = [10, 118, 14, 114];
+    const sy = [12, 13, 52, 50];
+    c.fillStyle = FG;
+    for (let i = 0; i < 4; i++) {
+      const p = Math.sin(timeSec * 5.2 + i * 1.57);
+      if (p > 0.1) {
+        const sz = (p > 0.65) ? 3 : 2;
+        c.fillRect(sx[i] - sz, sy[i], sz * 2 + 1, 1);
+        c.fillRect(sx[i], sy[i] - sz, 1, sz * 2 + 1);
+      }
+    }
+  }
+
+  function drawHeartEyeJS(c, cx, cy, sc, FG) {
+    const r = Math.max(3, Math.round(5.8 * sc));
+    const dx = Math.max(3, Math.round(5.0 * sc));
+    const ly = Math.round(cy - 3.2 * sc);
+    const icx = Math.round(cx);
+    c.fillStyle = FG;
+    c.beginPath(); c.arc(icx - dx, ly, r, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(icx + dx, ly, r, 0, Math.PI * 2); c.fill();
+    c.beginPath();
+    c.moveTo(icx - dx - r + 1, ly + 2);
+    c.lineTo(icx + dx + r - 1, ly + 2);
+    c.lineTo(icx, Math.round(cy + 10.5 * sc));
+    c.closePath();
+    c.fill();
+  }
+
+  function drawBlushMarksJS(c, lx, ly, rx, ry, FG) {
+    c.strokeStyle = FG; c.lineWidth = 1.2;
+    for (let k = 0; k < 3; k++) {
+      const bxL = Math.round(lx - 9 + k * 5), byL = Math.round(ly + 14);
+      const bxR = Math.round(rx - 1 + k * 5), byR = Math.round(ry + 14);
+      c.beginPath();
+      c.moveTo(bxL, byL + 3); c.lineTo(bxL + 2, byL);
+      c.moveTo(bxR, byR + 3); c.lineTo(bxR + 2, byR);
+      c.stroke();
+    }
+  }
+
+  function drawSleepZzzJS(c, timeSec, FG) {
+    c.fillStyle = FG;
+    c.font = 'bold 9px monospace';
+    for (let i = 0; i < 3; i++) {
+      const cyc = (timeSec * 0.45 + i * 0.33) % 1.0;
+      const zx = Math.round(104 + i * 6 + Math.sin(cyc * 6.28) * 2);
+      const zy = Math.round(28 - cyc * 19);
+      if (zy >= 7 && zy <= 60) c.fillText(i === 2 ? 'Z' : 'z', zx, zy);
+    }
+  }
+
+  function drawLowBatOverlayJS(c, timeSec, lx, ly, rx, ry, FG, BG) {
+    const ilx = Math.round(lx), ily = Math.round(ly + 3);
+    const irx = Math.round(rx), iry = Math.round(ry + 3);
+    c.strokeStyle = BG; c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(ilx - 3, ily - 2); c.lineTo(ilx + 3, ily + 2);
+    c.moveTo(ilx - 3, ily + 2); c.lineTo(ilx + 3, ily - 2);
+    c.moveTo(irx - 3, iry - 2); c.lineTo(irx + 3, iry + 2);
+    c.moveTo(irx - 3, iry + 2); c.lineTo(irx + 3, iry - 2);
+    c.stroke();
+    if ((timeSec % 1.0) < 0.72) {
+      c.strokeStyle = FG; c.lineWidth = 1.2;
+      roundRectPath(c, 53, 2, 20, 10, 2); c.stroke();
+      c.fillStyle = FG;
+      c.fillRect(73, 4, 2, 6);
+      c.fillRect(55, 4, 3, 6);
+      c.fillRect(65, 4, 1, 4);
+      c.fillRect(65, 9, 1, 1);
+    }
+  }
+
   function renderParametricFaceJS(c, rig, expr, now, tgtGazeX, tgtGazeY, turboShake, stageLoopSec, FG, BG) {
     if (rig.lastTickMs === 0) { rig.lastTickMs = now; rig.exprStartMs = now; }
     const dt = clampF((now - rig.lastTickMs) / 1000, 0.004, 0.08);
@@ -4035,11 +4115,11 @@
     if (stageLoopSec > 0) exprSec = (now / 1000) % stageLoopSec;
     const timeSec = now / 1000;
 
-    const isSquircle = (expr === 0 || expr === 6 || expr === 5 || expr === 9 || expr === 8 || expr === 1);
+    const isSquircle = (expr === 0 || expr === 6 || expr === 5 || expr === 9 || expr === 8 || expr === 1 || expr === 10 || expr === 13 || expr === 15);
     if (isSquircle && !rig.blinking && now >= rig.nextBlinkMs) {
       rig.blinking = true;
       rig.blinkStartMs = now;
-      rig.nextBlinkMs = now + (expr === 6 ? 4800 : 3400) + ((now * 17) % 1400);
+      rig.nextBlinkMs = now + ((expr === 6 || expr === 15) ? 4800 : 3400) + ((now * 17) % 1400);
     }
     const blinkDur = (expr === 6) ? 260 : 230;
     let blinkSquash = 0, blinkStretch = 0;
@@ -4138,6 +4218,42 @@
           }
         }
         break;
+      case 10: { // Curious
+        gx = Math.abs(tgtGazeX) > 0.1 ? tgtGazeX : Math.sin(timeSec * 1.4) * 7.5;
+        gy = -1.5;
+        tgtLw = (gx < -1.5) ? 31 : 27; tgtLh = (gx < -1.5) ? 34 : 31; tgtLr = 12;
+        tgtRw = (gx > 1.5) ? 31 : 27; tgtRh = (gx > 1.5) ? 34 : 31; tgtRr = 12;
+        tgtLy = 29 + breath * 0.5; tgtRy = 29 + breath * 0.5;
+        break;
+      }
+      case 11: // Cozy Pet
+        tgtLw = 28; tgtLh = 14; tgtRw = 28; tgtRh = 14;
+        tgtLy = 30 + breath * 0.6; tgtRy = 30 + breath * 0.6;
+        tgtArch = 1; tgtMouthType = 2; tgtMouthW = 12; tgtMouthH = 5; tgtMouthY = 48;
+        break;
+      case 12: // Ecstatic
+        tgtLw = 26; tgtLh = 24; tgtRw = 26; tgtRh = 24;
+        tgtLy = 28 + Math.sin(timeSec * 10) * 1.5; tgtRy = 28 + Math.sin(timeSec * 10) * 1.5;
+        tgtMouthType = 1; tgtMouthW = 16; tgtMouthH = 12 + 1.5 * Math.sin(timeSec * 12); tgtMouthY = 50;
+        break;
+      case 13: // Shy Blush
+        tgtLw = 26; tgtLh = 24; tgtLr = 11; tgtRw = 26; tgtRh = 24; tgtRr = 11;
+        tgtLy = 31 + breath * 0.5; tgtRy = 31 + breath * 0.5;
+        tgtTopLidL = 0.25; tgtTopLidR = 0.25; tgtSlantL = -4.5; tgtSlantR = -4.5;
+        tgtBotCurveL = 0.55; tgtBotCurveR = 0.55;
+        tgtMouthType = 2; tgtMouthW = 10; tgtMouthH = 4; tgtMouthY = 49;
+        gy = 4.0;
+        break;
+      case 14: // Sleep Zzz
+        tgtLw = 26; tgtLh = 11; tgtRw = 26; tgtRh = 11;
+        tgtLy = 34 + breath * 0.9; tgtRy = 34 + breath * 0.9;
+        tgtClosed = 1; gx = 0; gy = 0;
+        break;
+      case 15: // Dizzy Low Battery
+        tgtLw = 28; tgtLh = 25; tgtLr = 10; tgtRw = 28; tgtRh = 25; tgtRr = 10;
+        tgtLy = 33; tgtRy = 33; tgtTopLidL = 0.44; tgtTopLidR = 0.44; tgtSlantL = -3.0; tgtSlantR = -3.0;
+        gx = Math.sin(timeSec * 3.8) * 3.2; gy = Math.cos(timeSec * 3.8) * 1.8 + 1.5;
+        break;
     }
 
     const spd = (expr === 5 || expr === 9) ? 16 : 12;
@@ -4173,8 +4289,24 @@
     rig.mouthH = easeExp(rig.mouthH, tgtMouthH, 14, dt);
     rig.mouthY = easeExp(rig.mouthY, tgtMouthY, 14, dt);
 
-    drawFaceEyeSlotJS(c, rig.lx, rig.ly, rig.lw, rig.lh, rig.lRadius, rig.topLidL, rig.topSlantL, rig.botCurveL, rig.chevronL, rig.archMode, rig.closedMode, true, true, FG, BG);
-    drawFaceEyeSlotJS(c, rig.rx, rig.ry, rig.rw, rig.rh, rig.rRadius, rig.topLidR, rig.topSlantR, rig.botCurveR, rig.chevronR, rig.archMode, rig.closedMode, false, false, FG, BG);
+    if (expr === 12) {
+      const hSc = 1.0 + 0.10 * Math.sin(timeSec * 12);
+      drawHeartEyeJS(c, rig.lx, rig.ly, hSc, FG);
+      drawHeartEyeJS(c, rig.rx, rig.ry, hSc, FG);
+    } else {
+      drawFaceEyeSlotJS(c, rig.lx, rig.ly, rig.lw, rig.lh, rig.lRadius, rig.topLidL, rig.topSlantL, rig.botCurveL, rig.chevronL, rig.archMode, rig.closedMode, true, true, FG, BG);
+      drawFaceEyeSlotJS(c, rig.rx, rig.ry, rig.rw, rig.rh, rig.rRadius, rig.topLidR, rig.topSlantR, rig.botCurveR, rig.chevronR, rig.archMode, rig.closedMode, false, false, FG, BG);
+    }
+
+    if (expr === 11 || expr === 12) {
+      drawSparklesJS(c, timeSec, FG);
+    } else if (expr === 13) {
+      drawBlushMarksJS(c, rig.lx, rig.ly, rig.rx, rig.ry, FG);
+    } else if (expr === 14) {
+      drawSleepZzzJS(c, timeSec, FG);
+    } else if (expr === 15) {
+      drawLowBatOverlayJS(c, timeSec, rig.lx, rig.ly, rig.rx, rig.ry, FG, BG);
+    }
 
     if (rig.tearProgress > 0.35 && expr === 8) {
       drawCryWaterfallsJS(c, rig.lx, rig.ly, rig.rx, rig.ry, exprSec, FG);
@@ -4326,6 +4458,12 @@
       case 7:  renderParametricFaceJS(c, rig, 7, now, 0, 0, false, 0, FG, BG); break;
       case 8:  renderParametricFaceJS(c, rig, 8, now, 0, 0, false, 0, FG, BG); break;
       case 9:  renderParametricFaceJS(c, rig, 9, now, 0, 0, true, 3.2, FG, BG); break;
+      case 11: renderParametricFaceJS(c, rig, 10, now, 0, 0, false, 0, FG, BG); break;
+      case 12: renderParametricFaceJS(c, rig, 11, now, 0, 0, false, 0, FG, BG); break;
+      case 13: renderParametricFaceJS(c, rig, 12, now, 0, 0, false, 0, FG, BG); break;
+      case 14: renderParametricFaceJS(c, rig, 13, now, 0, 0, false, 0, FG, BG); break;
+      case 15: renderParametricFaceJS(c, rig, 14, now, 0, 0, false, 0, FG, BG); break;
+      case 16: renderParametricFaceJS(c, rig, 15, now, 0, 0, false, 0, FG, BG); break;
       case 10:
       default: renderRobotDashboardJS(c, rig, now, FG, BG); break;
     }
